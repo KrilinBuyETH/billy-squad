@@ -1,0 +1,123 @@
+{
+  "name": "billy-squad",
+  "productName": "Billy Squad",
+  "version": "0.1.0",
+  "description": "Fais travailler Claude Code et Codex en équipe",
+  "main": "main/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "pack": "chmod +x node_modules/node-pty/prebuilds/*/spawn-helper 2>/dev/null; electron-builder --dir --publish never",
+    "dist:mac": "chmod +x node_modules/node-pty/prebuilds/*/spawn-helper && electron-builder --mac --publish never",
+    "dist:win": "electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/headless": "^6.0.0",
+    "@xterm/xterm": "^6.0.0",
+    "electron-updater": "^6.6.2",
+    "node-pty": "1.1.0",
+    "semver": "^7.8.6"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.0.0"
+  },
+  "allowScripts": {
+    "electron": true,
+    "node-pty": true
+  },
+  "author": "KrilinBuyETH",
+  "license": "Apache-2.0",
+  "build": {
+    "appId": "com.billysquad.app",
+    "productName": "Billy Squad",
+    "copyright": "Copyright 2026 KrilinBuyETH",
+    "asar": false,
+    "npmRebuild": false,
+    "publish": {
+      "provider": "github",
+      "owner": "KrilinBuyETH",
+      "repo": "billy-squad",
+      "private": false
+    },
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main/**",
+      "renderer/**",
+      "assets/**",
+      "skills/**",
+      "preload.js",
+      "package.json",
+      "!**/.DS_Store",
+      "!**/*.md",
+      "!**/*.map",
+      "!**/{test,tests,__tests__}/**",
+      "!node_modules/node-pty/{src,deps,third_party,scripts,typings,binding.gyp}/**"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "files": [
+        "!node_modules/node-pty/prebuilds/win32-*/**"
+      ],
+      "artifactName": "Billy-Squad-${version}-mac-${arch}.${ext}",
+      "icon": "build/icon.icns"
+    },
+    "dmg": {
+      "sign": false
+    },
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false,
+      "files": [
+        "!node_modules/node-pty/prebuilds/darwin-*/**"
+      ],
+      "artifactName": "Billy-Squad-${version}-win-${arch}.${ext}",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Billy-Squad-${version}-win-${arch}-setup.${ext}",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico"
+    }
+  }
+}

@@ -1,0 +1,130 @@
+/* Thème commun. Seule la barre de titre intégrée dépend de macOS. */
+body.apple {
+  color-scheme: light dark;
+  --bg: #f5f5f7;
+  --bg2: #eeeef1;
+  --panel: #fff;
+  --text: #1d1d1f;
+  --muted: #626268;
+  --line: rgb(60 60 67 / 18%);
+  --accent: #0a84ff;
+  --accent2: #005bb8;
+  --ok: #23713d;
+  --danger: #b52e31;
+  --glass: rgb(255 255 255 / 82%);
+  --glass-filter: saturate(180%) blur(20px);
+  --selection: rgb(10 132 255 / 13%);
+  --primary-fill: #006bd6;
+  --warning: #864600;
+  --radius: 12px;
+  --shadow: 0 8px 28px rgb(0 0 0 / 12%);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro", "SF Pro Text", "Segoe UI", Inter, sans-serif;
+  accent-color: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  body.apple {
+    --bg: #1c1c1e;
+    --bg2: #242426;
+    --panel: #323235;
+    --text: #f5f5f7;
+    --muted: #adadb5;
+    --line: rgb(150 150 158 / 28%);
+    --accent2: #75baff;
+    --ok: #71d591;
+    --danger: #ff8984;
+    --glass: rgb(44 44 46 / 84%);
+    --selection: rgb(10 132 255 / 20%);
+    --warning: #ffb668;
+    --shadow: 0 8px 28px rgb(0 0 0 / 35%);
+  }
+}
+
+body.apple header,
+body.apple #sidebar,
+body.apple .panel {
+  background: var(--glass);
+  backdrop-filter: var(--glass-filter);
+}
+
+body.apple header {
+  padding: 8px 14px;
+  min-height: 44px;
+}
+
+body.apple header .group { flex-wrap: wrap; }
+body.apple header label { white-space: nowrap; }
+body.apple .brand { color: var(--text); }
+
+body.apple.mac header {
+  padding-left: 80px;
+  -webkit-app-region: drag;
+}
+
+body.apple.mac header :is(button, select, input, label, a) {
+  -webkit-app-region: no-drag;
+}
+
+body.apple .tile,
+body.apple .panel,
+body.apple dialog {
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+body.apple .panel {
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+/* Le pourtour du terminal reprend le fond opaque dessiné par xterm. */
+body.apple .tile { background: #100e0b; }
+body.apple .tile-head { background: var(--bg2); }
+body.apple .tile-name { color: var(--text); }
+body.apple .badge {
+  color: var(--text);
+  border-color: var(--line);
+  background: var(--panel);
+}
+
+body.apple :is(.project.selected, .src.selected) { background: var(--selection); }
+body.apple .btn,
+body.apple select {
+  border-radius: 999px;
+  background-color: var(--panel);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+body.apple .btn:hover:not(:disabled),
+body.apple select:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--panel) 94%, var(--text));
+  border-color: var(--muted);
+}
+
+body.apple .btn.primary {
+  color: white;
+  background-color: var(--primary-fill);
+  border-color: transparent;
+}
+
+body.apple .btn.danger,
+body.apple .icon-btn.confirm {
+  color: white;
+  background-color: #b52e31;
+  border-color: transparent;
+}
+
+body.apple .btn.primary:hover:not(:disabled) {
+  background-color: var(--primary-fill);
+  filter: brightness(1.09);
+}
+
+body.apple .btn.danger:hover:not(:disabled) { background-color: #b52e31; }
+body.apple :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body.apple .warn { color: var(--warning); }
+body.apple .error { background: color-mix(in srgb, var(--bg) 90%, var(--danger)); }
+body.apple .skill-view pre { background: var(--bg2); }
+body.apple .tile-head .usage.alert { background: var(--warning); color: var(--bg); }
+body.apple .thumb.icon img { background: #f5f5f7; }
+body.apple dialog::backdrop { background: rgb(0 0 0 / 42%); }
+body.apple .tile-head .badge { background: var(--engine); border-color: var(--engine); color: #fff; }

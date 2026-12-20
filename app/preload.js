@@ -1,0 +1,65 @@
+// Pont sécurisé entre l'interface et le processus principal (contrat : voir README.md)
+const { contextBridge, ipcRenderer } = require("electron");
+if (process.platform === "darwin") {
+  window.addEventListener("DOMContentLoaded", () => document.body.classList.add("mac"), { once: true });
+}
+
+const call = (channel) => (...args) => ipcRenderer.invoke(channel, ...args);
+const on = (channel) => (cb) => {
+  const fn = (_e, ...args) => cb(...args);
+  ipcRenderer.on(channel, fn);
+  return () => ipcRenderer.removeListener(channel, fn);
+};
+
+contextBridge.exposeInMainWorld("squad", {
+  project: { current: call("project:current"), choose: call("project:choose") },
+  roles: call("roles:list"),
+  links: { list: call("links:list"), add: call("links:add"), update: call("links:update"), remove: call("links:remove") },
+  engines: call("engines:list"),
+  agents: { open: call("agents:open"), restart: call("agents:restart"), pause: call("agents:pause"), resume: call("agents:resume"), stop: call("agents:stop"), list: call("agents:list"), onChange: on("agents:changed"), onFocus: on("agents:focus") },
+  accounts: {
+    list: call("accounts:list"), add: call("accounts:add"), remove: call("accounts:remove"), login: call("accounts:login"),
+    setProject: call("accounts:setProject"), project: call("accounts:project"), setAgent: call("accounts:setAgent"), onChange: on("accounts:changed"),
+  },
+  projects: {
+    list: call("projects:list"), rename: call("projects:rename"), create: call("projects:create"), createNoFolder: call("projects:createNoFolder"), resume: call("projects:resume"),
+    pause: call("projects:pause"), stop: call("projects:stop"), forget: call("projects:forget"), archive: call("projects:archive"), restore: call("projects:restore"), hide: call("projects:hide"), archiveMember: call("projects:archiveMember"), onChange: on("projects:changed"),
+  },
+  term: {
+    onData: on("term:data"),
+    onExit: on("term:exit"),
+    write: (id, data) => ipcRenderer.send("term:write", id, data),
+    resize: (id, cols, rows) => ipcRenderer.send("term:resize", id, cols, rows),
+    kill: (id) => ipcRenderer.send("term:kill", id),
+  },
+  messages: { onMessage: on("messages:new") },
+  settings: { get: call("settings:get"), set: call("settings:set"), onChange: on("settings:changed") },
+  updater: { check: call("updater:check"), status: call("updater:status"), onStatus: on("updater:changed") },
+  i18n: { load: call("i18n:load") },
+  usage: { get: call("usage:get"), getLimit: call("usage:getLimit"), setLimit: call("usage:setLimit") },
+  models: { list: call("models:list"), set: call("models:set"), choices: call("models:choices") },
+  efforts: { list: call("efforts:list"), choices: call("efforts:choices"), set: call("efforts:set") },
+  about: { info: call("about:info"), openRepo: call("about:openRepo") },
+  codexRights: { list: call("codexRights:list"), set: call("codexRights:set") },
+  roleEditor: { save: call("roleEditor:save"), remove: call("roleEditor:remove"), tools: call("roleEditor:tools") },
+  catalog: {
+    list: call("catalog:list"), addMcp: call("catalog:addMcp"), approveMcp: call("catalog:approveMcp"),
+    addSkillSource: call("catalog:addSkillSource"), toggle: call("catalog:toggle"), presets: call("catalog:presets"), remove: call("catalog:remove"), budget: call("catalog:budget"),
+  },
+  connectors: { list: call("connectors:list"), toggle: call("connectors:toggle"), restore: call("connectors:restore"), removed: call("connectors:removed") },
+  assets: {
+    info: call("assets:info"), rescan: call("assets:rescan"), search: call("assets:search"), import: call("assets:import"),
+    chooseDir: call("assets:chooseDir"), link: call("assets:link"), unlink: call("assets:unlink"),
+    open: call("assets:open"), reveal: call("assets:reveal"), fileUrl: call("assets:fileUrl"), copy: call("assets:copy"),
+  },
+  services: {
+    list: call("services:list"), save: call("services:save"), toggle: call("services:toggle"),
+    remove: call("services:remove"), test: call("services:test"),
+  },
+  online: { search: call("online:search"), add: call("online:add") },
+  skills: {
+    sources: call("skills:sources"), list: call("skills:list"), download: call("skills:download"),
+    read: call("skills:read"), approve: call("skills:approve"),
+    active: call("skills:active"), setActive: call("skills:setActive"),
+  },
+});

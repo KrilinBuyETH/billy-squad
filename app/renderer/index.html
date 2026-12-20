@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: file: https:; media-src 'self' file: https:">
+  <title>Billy Squad</title>
+  <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="mac.css">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body class="apple">
+  <header>
+    <span class="brand" data-i18n="app.title">Billy Squad</span>
+
+    <div class="group">
+      <button id="choose" class="btn" data-i18n="header.chooseFolder">📁 Choisir le dossier du projet</button>
+      <span id="project" class="muted" data-i18n="header.noFolder">Aucun dossier choisi</span>
+    </div>
+
+    <div id="project-actions" class="group"></div>
+    <button id="view-toggle" class="btn small" type="button" data-i18n-title="view.hint" title="Grille / Onglets">▦</button>
+    <button id="arrange" class="btn small" data-i18n="header.arrange" data-i18n-title="header.arrangeHint" title="Range les fenêtres en grille" hidden>▦ Réorganiser</button>
+
+    <div class="group right">
+      <button id="roles-btn" class="btn" data-i18n="header.team" hidden>🎭 Équipe</button>
+      <button id="tools-btn" class="btn" data-i18n="header.tools" hidden>🧰 Outils</button>
+      <div class="dd" id="ext-dd">
+        <button id="ext-btn" class="btn" type="button" aria-haspopup="true" aria-expanded="false" data-i18n="header.extensions">🧩 Extensions ▾</button>
+        <div class="dd-menu" id="ext-menu" hidden>
+          <button id="skills-btn" class="btn" data-i18n="header.skills" hidden>🧩 Skills</button> <!-- débranché : les skills passent par Liens -->
+          <button id="assets-btn" class="btn" data-i18n="header.assets" hidden>📦 Assets</button>
+          <button id="links-btn" class="btn" data-i18n="header.links" hidden>🔗 Liens</button>
+          <button id="accounts-btn" class="btn" data-i18n="header.accounts" hidden>👤 Comptes</button>
+        </div>
+      </div>
+      <button id="help-btn" class="btn" data-i18n="guide.help">Aide</button>
+      <span id="tools-store" hidden>
+        <button id="connectors-btn" class="btn" data-i18n="header.connectors" hidden>🔌 Connecteurs</button>
+        <button id="catalog-btn" class="btn" data-i18n="header.catalog" hidden>📚 Catalogue</button>
+        <button id="services-btn" class="btn" data-i18n="header.services" hidden>🔑 Services</button>
+      </span>
+      <label><span data-i18n="header.role">Rôle</span> <select id="role"></select></label>
+      <label><span data-i18n="header.engine">Assistant</span> <select id="engine"></select></label>
+      <label id="account-wrap" hidden><span data-i18n="header.account">Compte</span> <select id="account"></select></label>
+      <button id="open" class="btn primary" data-i18n="header.open" aria-describedby="open-reason" disabled>＋ Ouvrir la fenêtre</button>
+      <span id="open-reason" class="reason" hidden></span>
+    </div>
+  </header>
+
+  <div id="error" class="error" role="alert" hidden>
+    <span id="error-text"></span>
+    <span id="error-actions"></span>
+    <details id="error-details" hidden><summary data-i18n="guide.details">Détails techniques</summary><pre id="error-detail"></pre></details>
+    <button id="error-close" class="icon-btn" data-i18n-title="common.close" title="Fermer">✕</button>
+  </div>
+
+  <div id="body">
+  <aside id="sidebar" hidden>
+    <button id="project-new" class="btn" data-i18n="sidebar.newProject">＋ Nouveau projet</button>
+    <button id="project-nofolder" class="btn" data-i18n="sidebar.newFolderless" data-i18n-title="sidebar.newFolderlessHint" hidden title="Projet sans dossier sur ton ordinateur : seulement un nom">＋ Nouveau projet sans dossier</button>
+    <input id="project-filter" type="search" data-i18n-placeholder="projects.filter" data-i18n-aria="projects.filter" placeholder="Filtrer les projets…" hidden>
+    <div id="project-list"></div>
+    <button id="settings-btn" type="button" class="btn settings-trigger"><span class="settings-icon settings-gear" aria-hidden="true"></span><span data-i18n="sidebar.settings">Paramètres</span></button>
+  </aside>
+  <main>
+    <div id="empty">
+      <h1 data-i18n="home.title">Ton équipe est vide</h1>
+      <ol>
+        <li data-i18n-rich="home.chooseFolder">Choisis le <b>dossier du projet</b> (en haut à gauche).</li>
+        <li data-i18n-rich="home.chooseRole">Choisis un <b>rôle</b> et un <b>assistant</b> (Claude ou Codex).</li>
+        <li data-i18n-rich="home.openWindow">Clique sur <b>Ouvrir la fenêtre</b>, puis parle d'abord au <b>chef</b>.</li>
+      </ol>
+      <button id="duo" class="btn" data-i18n="home.openDuo" aria-describedby="duo-reason" disabled>Ouvrir un chef Claude et un dev Codex</button>
+      <p id="duo-reason" class="reason" hidden></p>
+    </div>
+    <div id="guide-chief" hidden></div>
+    <div id="tools-tabs" class="tabbar tools-tabs" role="tablist" hidden></div>
+    <div id="tabbar" class="tabbar" role="tablist" hidden></div>
+    <div id="grid"></div>
+    <section id="links" class="panel" hidden>
+      <div class="skills-bar">
+        <b data-i18n="links.title">Liens GitHub de référence</b>
+        <span class="muted" data-i18n="links.hint">Communs à tous les projets. Lus par les agents à leur prochain lancement.</span>
+        <button id="links-close" class="btn" data-i18n="links.close">Fermer</button>
+      </div>
+      <form id="link-form" class="skills-hint">
+        <label><span data-i18n="links.url">Adresse</span> <input id="link-url" type="url" maxlength="300" placeholder="https://github.com/proprietaire/depot" data-i18n-placeholder="links.urlExample" required></label>
+        <label><span data-i18n="links.linkTitle">Titre</span> <input id="link-title" maxlength="80" placeholder="facultatif" data-i18n-placeholder="links.optional"></label>
+        <label><span data-i18n="links.note">Note</span> <input id="link-note" maxlength="200" placeholder="à quoi ça sert" data-i18n-placeholder="links.noteExample"></label>
+        <button class="btn primary" type="submit" id="link-submit" data-i18n="links.add">Ajouter</button>
+        <button id="link-cancel" class="btn" type="button" data-i18n="links.cancel" hidden>Annuler</button>
+        <span id="links-note" class="muted"></span>
+      </form>
+      <div id="links-list" class="panel-list"></div>
+    </section>
+    <section id="connectors" class="panel" hidden>
+      <div class="skills-bar">
+        <b data-i18n="connectors.title">Connecteurs du projet</b>
+        <span id="connectors-project" class="muted"></span>
+        <button id="connectors-close" class="btn" data-i18n="connectors.close">Fermer</button>
+      </div>
+      <div class="muted skills-hint" data-i18n-rich="connectors.hint">N'active que l'utile : chaque outil alourdit les conversations. Vaut pour les agents ouverts <b>après</b>.</div>
+      <div id="connectors-list" class="panel-list"></div>
+      <div id="connectors-removed" class="panel-list"></div>
+    </section>
+    <section id="assets" class="panel" hidden>
+      <div class="skills-bar">
+        <button id="tab-library" class="btn" data-i18n="assets.library">Ma bibliothèque</button>
+        <button id="tab-online" class="btn" data-i18n="assets.online">En ligne (gratuit)</button>
+        <input id="assets-search" type="search" data-i18n-aria="assets.searchLabel" placeholder="Chercher…" data-i18n-placeholder="assets.searchPlaceholder">
+        <button id="assets-go" class="btn" data-i18n="assets.search">Chercher</button>
+        <button id="assets-close" class="btn" data-i18n="assets.close">Fermer</button>
+      </div>
+      <div class="skills-bar" data-mode="library">
+        <select id="assets-kind" data-i18n-aria="assets.kindLabel">
+          <option value="" data-i18n="assets.allTypes">Tous les types</option><option value="3d" data-i18n="assets.models">3D</option><option value="image" data-i18n="assets.images">Images</option>
+          <option value="audio" data-i18n="assets.sounds">Sons</option><option value="font" data-i18n="assets.fonts">Polices</option><option value="verse" data-i18n="assets.verse">Verse</option>
+          <option value="code" data-i18n="assets.code">Code</option><option value="doc" data-i18n="assets.documents">Documents</option>
+        </select>
+        <select id="assets-source" data-i18n-aria="assets.sourceLabel"><option value="" data-i18n="assets.allSources">Toutes les sources</option></select>
+        <label><span data-i18n="assets.collection">Ranger dans</span> <select id="assets-collection"></select></label>
+        <button id="assets-import-files" class="btn" data-i18n="assets.importFiles">Importer des fichiers</button>
+        <button id="assets-import-folder" class="btn" data-i18n="assets.importFolder">Importer un dossier</button>
+        <button id="assets-link" class="btn" data-i18n="assets.linkFolder">Lier un dossier</button>
+        <button id="assets-rescan" class="btn" data-i18n="assets.refresh">Actualiser</button>
+      </div>
+      <div class="skills-bar" data-mode="online">
+        <select id="assets-online-source" data-i18n-aria="assets.onlineSourceLabel">
+          <option value="polyhaven:models" data-i18n="assets.polyModels">Poly Haven : modèles 3D</option>
+          <option value="polyhaven:textures" data-i18n="assets.polyTextures">Poly Haven : textures</option>
+          <option value="polyhaven:hdris" data-i18n="assets.polySkies">Poly Haven : ciels (HDRI)</option>
+          <option value="icones" data-i18n="assets.icons">Icônes (Iconify)</option>
+          <option value="kenney" data-i18n="assets.soundPacks">Kenney : packs de sons</option>
+        </select>
+      </div>
+      <div class="muted skills-hint" id="assets-note"></div>
+      <div class="skills-body">
+        <nav id="assets-sources" class="side" data-mode="library"></nav>
+        <div id="assets-list" class="panel-list"></div>
+      </div>
+    </section>
+    <section id="services" class="panel" hidden>
+      <div class="skills-bar">
+        <b data-i18n="services.title">Services en ligne du projet</b>
+        <span id="services-project" class="muted"></span>
+        <button id="services-close" class="btn" data-i18n="services.close">Fermer</button>
+      </div>
+      <form id="service-form" class="service-form" autocomplete="off">
+        <label><span data-i18n="services.preset">Service</span> <select id="service-preset"></select></label>
+        <label><span data-i18n="services.name">Nom</span> <input id="service-name" required maxlength="40" placeholder="ex. Météo" data-i18n-placeholder="services.nameExample"></label>
+        <label><span data-i18n="services.apiUrl">Adresse de l'API</span> <input id="service-url" type="url" required placeholder="https://api.exemple.com" data-i18n-placeholder="services.urlExample"></label>
+        <label><span data-i18n="services.authMethod">La clé s'envoie</span>
+          <select id="service-auth">
+            <option value="bearer" data-i18n="services.bearer">en « Bearer » (le plus courant)</option>
+            <option value="header" data-i18n="services.header">dans un en-tête</option>
+            <option value="query" data-i18n="services.query">dans l'adresse</option>
+            <option value="none" data-i18n="services.none">aucune clé</option>
+          </select>
+        </label>
+        <label id="service-auth-name-row"><span data-i18n="services.authName">Nom de l'en-tête ou du paramètre</span> <input id="service-auth-name"></label>
+        <label id="service-key-row"><span data-i18n="services.key">Clé</span> <input id="service-key" type="password" autocomplete="new-password"></label>
+        <label class="wide"><span data-i18n="services.description">À quoi il sert (lu par les agents)</span> <input id="service-description" maxlength="500" placeholder="ex. donne la météo d'une ville : GET /v1/current?city=Paris" data-i18n-placeholder="services.descriptionExample"></label>
+        <button id="service-submit" class="btn primary" type="submit" data-i18n="services.add">Ajouter le service</button>
+        <button id="service-cancel" class="btn" type="button" data-i18n="services.cancel" hidden>Annuler</button>
+        <a id="service-help" class="btn" target="_blank" data-i18n="services.keyHelp" hidden>Où obtenir la clé ?</a>
+      </form>
+      <div class="muted skills-hint"><span data-i18n="services.keyHidden">La clé n'est plus jamais affichée.</span> <span id="services-note"></span></div>
+      <div id="services-list" class="panel-list"></div>
+    </section>
+    <section id="roles" class="panel" hidden>
+      <div class="skills-bar">
+        <b data-i18n="roles.title">Rôles</b>
+        <button id="role-new" class="btn primary" data-i18n="roles.new" hidden>＋ Créer un rôle</button>
+        <button id="roles-close" class="btn" data-i18n="roles.close">Fermer</button>
+      </div>
+      <div class="muted skills-hint"><span data-i18n="roles.modelHint">Laisse vide pour le modèle par défaut. Un modèle plus petit consomme moins.</span> <span id="roles-note"></span></div>
+      <div class="panel-list">
+        <form id="role-form" class="service-form role-form" hidden autocomplete="off">
+          <label><span data-i18n="roles.name">Nom</span> <input id="role-label" required maxlength="40" placeholder="ex. Traducteur" data-i18n-placeholder="roles.nameExample"></label>
+          <label><span data-i18n="roles.color">Couleur</span> <input id="role-color" type="color" value="#e8833a"></label>
+          <label><span data-i18n="roles.claudeModel">Modèle avec Claude Code</span>
+            <span class="role-model-picker"><select id="role-claude"></select><input id="role-claude-custom" maxlength="60" hidden disabled></span>
+          </label>
+          <label><span data-i18n="roles.codexModel">Modèle avec Codex</span>
+            <span class="role-model-picker"><select id="role-codex"></select><input id="role-codex-custom" maxlength="60" hidden disabled></span>
+          </label>
+          <label class="wide"><span data-i18n="roles.instructions">Consignes : ce que fait ce rôle, comment il travaille</span>
+            <textarea id="role-instructions" required rows="5" maxlength="4000"></textarea>
+          </label>
+          <fieldset class="wide"><legend data-i18n="roles.tools">Outils</legend><div id="role-tools"></div></fieldset>
+          <button id="role-submit" class="btn primary" type="submit" data-i18n="roles.create">Créer le rôle</button>
+          <button id="role-cancel" class="btn" type="button" data-i18n="roles.cancel">Annuler</button>
+        </form>
+        <table id="roles-table"></table>
+      </div>
+    </section>
+    <section id="accounts" class="panel" hidden>
+      <div class="skills-bar">
+        <b data-i18n="accounts.title">Comptes</b>
+        <button id="accounts-close" class="btn" data-i18n="accounts.close">Fermer</button>
+      </div>
+      <div class="muted skills-hint"><span data-i18n="accounts.hint">Plusieurs comptes Claude ou Codex : choisis celui d'un projet (barre du haut) ou d'un agent (dans sa fenêtre). Changer le compte d'un agent le relance : il reprend sa conversation (1er message plus lent et plus coûteux).</span> <span id="accounts-note"></span></div>
+      <div class="panel-list">
+        <form id="add-account-form" class="service-form" autocomplete="off">
+          <label><span data-i18n="accounts.engine">Assistant</span> <select id="add-account-engine"><option value="claude" data-i18n="accounts.claude">Claude Code</option><option value="codex" data-i18n="accounts.codex">Codex</option></select></label>
+          <label><span data-i18n="accounts.name">Nom du compte</span> <input id="add-account-label" required maxlength="40" placeholder="ex. Compte perso" data-i18n-placeholder="accounts.nameExample"></label>
+          <button class="btn primary" type="submit" data-i18n="accounts.add">＋ Ajouter un compte</button>
+        </form>
+        <table id="accounts-table"></table>
+      </div>
+    </section>
+    <section id="catalog" class="panel" hidden>
+      <div class="skills-bar">
+        <b data-i18n="catalog.title">Catalogue</b>
+        <label><span data-i18n="catalog.role">Rôle</span> <select id="catalog-role"></select></label>
+        <span id="catalog-project" class="muted"></span>
+        <button id="catalog-add-mcp" class="btn" data-i18n="catalog.addMcp">＋ Ajouter un MCP</button>
+        <button id="catalog-add-skill" class="btn" data-i18n="catalog.addSkill">＋ Ajouter un skill</button>
+        <button id="catalog-close" class="btn" data-i18n="catalog.close">Fermer</button>
+      </div>
+      <div class="muted skills-hint"><span data-i18n="catalog.hint">Un MCP ajouté lance un programme sur ton PC : relis-le avant de l'approuver. Un skill GitHub se télécharge, se relit, puis s'active (écran Skills).</span> <span id="catalog-note"></span></div>
+      <div class="panel-list">
+        <form id="catalog-mcp-form" class="service-form" hidden autocomplete="off">
+          <label><span data-i18n="catalog.name">Nom</span> <input id="cm-label" required maxlength="40"></label>
+          <label class="wide"><span data-i18n="catalog.description">Description</span> <input id="cm-desc" maxlength="200"></label>
+          <label><span data-i18n="catalog.command">Commande</span> <input id="cm-cmd" required placeholder="ex. npx" data-i18n-placeholder="catalog.commandExample"></label>
+          <label class="wide"><span data-i18n="catalog.arguments">Arguments (un par ligne)</span> <textarea id="cm-args" rows="3" placeholder="-y&#10;@org/serveur-mcp" data-i18n-placeholder="catalog.argumentsExample"></textarea></label>
+          <button class="btn primary" type="submit" data-i18n="catalog.add">Ajouter</button>
+          <button id="cm-cancel" class="btn" type="button" data-i18n="catalog.cancel">Annuler</button>
+        </form>
+        <form id="catalog-skill-form" class="service-form" hidden autocomplete="off">
+          <label><span data-i18n="catalog.repo">Dépôt GitHub (owner/nom)</span> <input id="cs-repo" placeholder="ex. anthropics/skills" data-i18n-placeholder="catalog.repoExample"></label>
+          <label><span data-i18n="catalog.folder">ou dossier du PC</span> <input id="cs-folder" placeholder="C:\\…" data-i18n-placeholder="catalog.folderExample"></label>
+          <label><span data-i18n="catalog.commit">Version figée (40 car., facultatif)</span> <input id="cs-commit" maxlength="40"></label>
+          <button class="btn primary" type="submit" data-i18n="catalog.add">Ajouter</button>
+          <button id="cs-cancel" class="btn" type="button" data-i18n="catalog.cancel">Annuler</button>
+        </form>
+        <div id="catalog-list"></div>
+      </div>
+    </section>
+    <section id="skills" class="panel" hidden>
+      <div class="skills-bar">
+        <label><span data-i18n="skills.roleSkills">Skills du rôle</span> <select id="skills-role"></select></label>
+        <span id="skills-project" class="muted"></span>
+        <input id="skills-search" type="search" placeholder="Chercher un skill…" data-i18n-placeholder="skills.search">
+        <button id="skills-all" class="btn" data-i18n="skills.downloadAll">Tout télécharger</button>
+        <button id="skills-close" class="btn" data-i18n="skills.close">Fermer</button>
+      </div>
+      <div class="muted skills-hint"><span data-i18n-rich="skills.hint">Un skill se relit avant d'être activé. Aucun script n'est installé. Un changement s'applique aux agents ouverts <b>après</b>.</span> <span id="skills-note"></span></div>
+      <div class="skills-body">
+        <nav id="skills-sources"></nav>
+        <div id="skills-list"></div>
+      </div>
+    </section>
+  </main>
+  </div>
+
+  <footer id="activity" hidden></footer>
+
+
+  <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title">
+    <h2 id="settings-title" data-i18n="settings.title">Paramètres</h2>
+    <form method="dialog">
+      <label class="settings-row"><span class="settings-icon settings-globe" aria-hidden="true"></span><span data-i18n="settings.language">Langue</span>
+        <select id="set-language">
+          <option value="system" data-i18n="lang.system">Langue du système</option>
+          <option value="fr" data-i18n="lang.fr">Français</option>
+          <option value="en" data-i18n="lang.en">English</option>
+        </select></label>
+      <label class="settings-row"><span data-i18n="settings.theme">Thème</span>
+        <select id="set-theme">
+          <option value="system" data-i18n="theme.system">Système</option>
+          <option value="light" data-i18n="theme.light">Clair</option>
+          <option value="dark" data-i18n="theme.dark">Sombre</option>
+        </select></label>
+      <label class="settings-row"><span data-i18n="settings.textSize">Taille du texte</span>
+        <input id="set-size" type="range" min="9" max="28" step="1"><span id="set-size-value" class="settings-value"></span></label>
+      <label class="settings-check notif"><input type="checkbox" id="set-notify"> <span data-i18n="settings.notifications">Prévenir quand un agent attend ma réponse</span></label>
+      <label class="settings-check"><input type="checkbox" id="set-updates-startup"> <span data-i18n="updates.startup">Vérifier les mises à jour au démarrage</span></label>
+      <div class="settings-row">
+        <button id="updates-check" type="button" class="btn" data-i18n="updates.check" disabled>Rechercher une mise à jour</button>
+        <progress id="updates-progress" max="100" hidden></progress>
+      </div>
+      <div id="updates-status" class="muted small-text" role="status" aria-live="polite"></div>
+      <fieldset class="settings-menu"><legend data-i18n="settings.menu">Barre du haut : entrées affichées</legend><div id="set-menu"></div></fieldset>
+      <div class="settings-row"><span data-i18n="settings.preview">Aperçu</span></div>
+      <div id="set-preview" class="settings-preview" data-i18n="settings.previewText">Voici un exemple de texte.</div>
+      <button class="btn settings-close" data-i18n="common.close">Fermer</button>
+    </form>
+  </dialog>
+  <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <dialog id="picker-box">
+    <form id="picker-form" method="dialog" autocomplete="off">
+      <h3 data-i18n="catalog.pickerTitle">Skills et MCP du projet</h3>
+      <div class="muted" data-i18n="catalog.teamRoles">Rôles de l'équipe :</div>
+      <div id="picker-roles"></div>
+      <div class="muted" data-i18n="catalog.pickerHint">Pré-coché selon les rôles. Décoche ce dont tu n'as pas besoin.</div>
+      <div id="picker-items" style="max-height:50vh;overflow:auto"></div>
+      <div id="picker-note" class="warn"></div>
+      <div>
+        <button id="picker-skip" class="btn" type="button" data-i18n="catalog.skip">Passer</button>
+        <button class="btn primary" type="submit" data-i18n="catalog.confirm">Valider</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="nofolder-box">
+    <form id="nofolder-form" method="dialog" autocomplete="off">
+      <p><b data-i18n="projects.newFolderless">Nouveau projet sans dossier</b></p>
+      <label><span data-i18n="projects.name">Nom du projet</span> <input id="nofolder-name" required maxlength="60" placeholder="ex. Miniatures YouTube" data-i18n-placeholder="projects.nameExample"></label>
+      <div class="dialog-buttons">
+        <button id="nofolder-cancel" class="btn" type="button" data-i18n="projects.cancel">Annuler</button>
+        <button class="btn primary" type="submit" data-i18n="projects.create">Créer</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="login-box">
+    <form method="dialog">
+      <p id="login-title"><b data-i18n="accounts.loginTitle">Connexion</b></p>
+      <div id="login-term"></div>
+      <button id="login-close" class="btn" type="button" data-i18n="accounts.close">Fermer</button>
+    </form>
+  </dialog>
+  <dialog id="about-box" aria-labelledby="about-title">
+    <form method="dialog">
+      <h2 id="about-title"></h2>
+      <p id="about-version" class="muted"></p>
+      <p id="about-license"></p>
+      <p><button id="about-repo" type="button" class="btn" data-i18n="about.repo">Voir le dépôt</button></p>
+      <p class="muted" data-i18n="about.disclaimer"></p>
+      <button class="btn" data-i18n="common.close">Fermer</button>
+    </form>
+  </dialog>
+  <dialog id="confirm">
+    <form method="dialog">
+      <p id="confirm-text"></p>
+      <button class="btn" value="no" autofocus data-i18n="pause.cancel">Annuler</button>
+      <button id="confirm-yes" class="btn danger" value="yes" data-i18n="pause.stop">Arrêter</button>
+    </form>
+  </dialog>
+
+  <dialog id="usage-box">
+    <h3 id="usage-title"></h3>
+    <table id="usage-table"></table>
+    <p class="muted small-text" data-i18n-rich="usage.totalHint">Le <b>total</b> additionne tout depuis le début de la conversation. À chaque appel, la conversation déjà écrite est relue en cache : c'est pour ça qu'il grimpe vite. Une lecture en cache pèse bien moins lourd qu'un texte neuf.</p>
+    <form id="usage-form" class="usage-limit">
+      <label><span data-i18n="usage.limitLabel">M'alerter à partir d'une conversation de</span> <input id="usage-limit" type="number" min="10" step="10" required> <span data-i18n="usage.limitUnit">mille jetons</span></label>
+      <button class="btn" type="submit" data-i18n="usage.save">Enregistrer</button>
+    </form>
+    <form method="dialog"><button class="btn" autofocus data-i18n="usage.close">Fermer</button></form>
+  </dialog>
+
+  <script src="i18n.js"></script>
+  <script src="terminal-theme.js"></script>
+  <script src="app.js"></script>
+  <script src="usage.js"></script>
+  <script src="roles.js"></script>
+  <script src="links.js"></script>
+  <script src="accounts.js"></script>
+  <script src="about.js"></script>
+  <script src="guide-auto.js"></script>
+  <script src="guide.js"></script>
+  <script src="pause.js"></script>
+  <script src="windows.js"></script>
+  <script src="tabs.js"></script>
+  <script src="menu.js"></script>
+  <script src="skills.js"></script>
+  <script src="catalog.js"></script>
+  <script src="projects.js"></script>
+  <script src="connectors.js"></script>
+  <script src="assets.js"></script>
+  <script src="services.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>
