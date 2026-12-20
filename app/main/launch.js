@@ -38,6 +38,8 @@ function findEngine(engine) {
   return exe ? { file: exe, prefix: [] } : null;
 }
 
+const findNode = () => findInPath(IS_WIN ? "node.exe" : "node");
+
 function baseEnv() {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) {
@@ -128,4 +130,4 @@ function buildLaunch({ engine, name, title, instructions, readDir, sessionId, re
   return { file: found.file, args: [...found.prefix, ...args], env, cleanup, sessionFile };
 }
 
-module.exports = { buildLaunch, findEngine, baseEnv };
+module.exports = { buildLaunch, findEngine, findNode, baseEnv };

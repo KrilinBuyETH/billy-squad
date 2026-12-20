@@ -427,6 +427,20 @@ async function start() {
   }
   const firstInstalled = engines.find((e) => e.installed !== false);
   if (firstInstalled) $("engine").value = firstInstalled.id;
+  // après une installation d'outil : relire la liste et refaire le menu moteur (garde le choix s'il est encore possible)
+  window.refreshEngines = async () => {
+    engines = await window.squad.engines();
+    const keep = $("engine").value;
+    $("engine").length = 0;
+    for (const e of engines) {
+      const option = new Option(e.installed === false ? t("header.engineUnavailable", { name: e.label }) : e.label, e.id);
+      option.disabled = e.installed === false;
+      $("engine").add(option);
+    }
+    const ok = engines.find((e) => e.id === keep && e.installed !== false) || engines.find((e) => e.installed !== false);
+    if (ok) $("engine").value = ok.id;
+    if (window.guideRefresh) window.guideRefresh();
+  };
 
   setProject(await window.squad.project.current());
   window.squad.agents.onChange(syncAgents);

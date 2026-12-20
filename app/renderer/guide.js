@@ -198,18 +198,28 @@
     if (action === "dialog") {
       state.seen = true; // montré une fois : plus d'ouverture automatique, même sans fermeture propre
       save();
-      opener = null;
-      startDir = projectDir;
-      box.showModal();
-      render();
-      $("guide-title").focus();
-      checkEngines();
+      const openAuto = () => {
+        // une seule fenêtre à la fois : si un autre dialogue (ex. « Outils nécessaires ») est ouvert, on attend sa fermeture
+        if (document.querySelector("dialog[open]")) {
+          document.addEventListener("close", () => setTimeout(() => { if (!box.open) openAuto(); }, 50), { capture: true, once: true });
+          return;
+        }
+        opener = null;
+        startDir = projectDir;
+        box.showModal();
+        render();
+        $("guide-title").focus();
+        checkEngines();
+      };
+      openAuto();
     } else if (action === "banner") { state.seen = true; save(); showBanner(); }
   };
+  // le tuto a décidé s'il s'ouvre seul : les autres fenêtres automatiques (Outils nécessaires) peuvent alors passer après lui
+  const initAndAnnounce = () => { try { init(); } finally { window.guideInitDone = true; document.dispatchEvent(new Event("squad:guide-init")); } };
 
   // Aide branché dès le chargement du script ; le démarrage attend que app.js ait fini start().
   $("help-btn").onclick = show;
   window.guideStart = init;
-  if (window.squadReady) init();
-  else document.addEventListener("squad:ready", init, { once: true });
+  if (window.squadReady) initAndAnnounce();
+  else document.addEventListener("squad:ready", initAndAnnounce, { once: true });
 })();

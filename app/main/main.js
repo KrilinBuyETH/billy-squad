@@ -217,6 +217,21 @@ ipcMain.handle("brain:open", (_e, id) => brain.open(id));
 ipcMain.handle("roleEditor:save", (_e, role) => roles.save(role));
 ipcMain.handle("roleEditor:remove", (_e, id) => roles.remove(id));
 ipcMain.handle("roleEditor:tools", () => roles.tools());
+// Vérification des outils (Node.js, Claude Code, Codex) : rien ne s'installe sans clic + confirmation
+const tools = require("./tools").createTools({ findNode: require("./launch").findNode, findEngine });
+ipcMain.handle("tools:check", () => tools.check());
+ipcMain.handle("tools:install", async (_e, id) => {
+  const cmd = tools.installCommand(id);
+  if (!cmd || !win || win.isDestroyed()) throw new Error(t("tools.errorInstall"));
+  const label = tools.check().find((x) => x.id === id).label;
+  const ask = await dialog.showMessageBox(win, {
+    type: "question", title: t("tools.title"), message: t("tools.confirm", { name: label }), detail: t("tools.confirmDetail", { command: cmd.shown }),
+    buttons: [t("tools.install"), t("pause.cancel")], defaultId: 1, cancelId: 1, noLink: true,
+  });
+  if (ask.response !== 0) return { id, cancelled: true, tools: tools.check() };
+  return tools.install(id);
+});
+ipcMain.handle("tools:openNode", () => shell.openExternal("https://nodejs.org/"));
 ipcMain.handle("engines:list", () => ENGINES.map((e) => ({ ...e, installed: !!findEngine(e.id) })));
 ipcMain.handle("agents:open", (_e, opts) => agents.open(opts));
 ipcMain.handle("agents:list", () => agents.list());

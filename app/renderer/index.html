@@ -304,6 +304,7 @@
         <button id="updates-check" type="button" class="btn" data-i18n="updates.check" disabled>Rechercher une mise à jour</button>
         <progress id="updates-progress" max="100" hidden></progress>
       </div>
+      <div class="settings-row"><button id="tools-open" type="button" class="btn" data-i18n="tools.check">Vérifier les outils</button></div>
       <div id="updates-status" class="muted small-text" role="status" aria-live="polite"></div>
       <fieldset class="settings-menu"><legend data-i18n="settings.menu">Barre du haut : entrées affichées</legend><div id="set-menu"></div></fieldset>
       <div class="settings-row"><span data-i18n="settings.preview">Aperçu</span></div>
@@ -354,6 +355,16 @@
       <button class="btn" data-i18n="common.close">Fermer</button>
     </form>
   </dialog>
+  <dialog id="tools-box" aria-labelledby="tools-title">
+    <form method="dialog">
+      <h2 id="tools-title" data-i18n="tools.title">Outils nécessaires</h2>
+      <p class="muted" data-i18n="tools.intro"></p>
+      <ul id="tools-list"></ul>
+      <p id="tools-status" class="muted small-text" role="status" aria-live="polite"></p>
+      <button id="tools-recheck" type="button" class="btn" data-i18n="tools.recheck">Recharger la vérification</button>
+      <button class="btn" data-i18n="common.close">Fermer</button>
+    </form>
+  </dialog>
   <dialog id="confirm">
     <form method="dialog">
       <p id="confirm-text"></p>
@@ -382,6 +393,7 @@
   <script src="brain.js"></script>
   <script src="accounts.js"></script>
   <script src="about.js"></script>
+  <script src="tools.js"></script>
   <script src="guide-auto.js"></script>
   <script src="guide.js"></script>
   <script src="pause.js"></script>
