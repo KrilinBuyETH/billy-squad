@@ -236,6 +236,24 @@ button.usage:hover { text-decoration: underline; }
 
 #accounts-table { width: 100%; border-collapse: collapse; }
 #accounts-table th, #accounts-table td { text-align: left; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); }
+.account-quota { min-width: 150px; }
+.account-quota-limit { margin: 4px 0 8px; }
+.account-quota-label { font-size: 13px; }
+.account-quota progress { display: block; width: 100%; height: 8px; margin: 3px 0; accent-color: var(--accent); }
+.account-quota-indicator {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  background: conic-gradient(var(--engine) var(--quota-fill, 0%), transparent 0);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: help;
+}
 #account { max-width: 170px; }
 select.account { max-width: 130px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 12px; padding: 2px 4px; }
 @container (max-width: 480px) { select.account { max-width: 70px; } }

@@ -1,5 +1,5 @@
 // Billy Squad — processus principal (fenêtre et pont avec l'interface)
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, nativeTheme, Notification, net } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, nativeTheme, Notification, net, screen } = require("electron");
 const path = require("path");
 const fs = require("fs");
 
@@ -164,6 +164,8 @@ ipcMain.handle("projects:create", async () => {
 });
 ipcMain.handle("projects:createNoFolder", (_e, name) => agents.createNoFolder(name));
 ipcMain.handle("accounts:list", () => accounts.list());
+ipcMain.handle("accounts:codexQuotas", () => accounts.codexQuotas());
+ipcMain.handle("accounts:claudeQuotas", () => accounts.claudeQuotas());
 ipcMain.handle("accounts:add", (_e, engine, label) => accounts.add(engine, label));
 ipcMain.handle("accounts:remove", (_e, id) => accounts.remove(id));
 ipcMain.handle("accounts:login", (_e, id, size) => accounts.login(id, size));
@@ -207,6 +209,11 @@ ipcMain.handle("links:list", () => links.list().map(shownLink));
 ipcMain.handle("links:add", (_e, v) => links.add(v));
 ipcMain.handle("links:update", (_e, id, v) => links.update(id, v));
 ipcMain.handle("links:remove", (_e, id) => links.remove(id));
+// Graphe du cerveau (lecture seule) : dossier _Cerveau à côté des projets.
+const brain = require("./brain").createBrain(path.join(process.env.SQUAD_ROOT || path.join(app.getPath("documents"), "ClaudeSquad"), "_Cerveau"), shell);
+ipcMain.handle("brain:scan", () => brain.scan());
+ipcMain.handle("brain:read", (_e, id) => brain.read(id));
+ipcMain.handle("brain:open", (_e, id) => brain.open(id));
 ipcMain.handle("roleEditor:save", (_e, role) => roles.save(role));
 ipcMain.handle("roleEditor:remove", (_e, id) => roles.remove(id));
 ipcMain.handle("roleEditor:tools", () => roles.tools());
@@ -257,8 +264,10 @@ ipcMain.on("term:resize", (_e, id, cols, rows) => (accounts.isLogin(id) ? accoun
 ipcMain.on("term:kill", (_e, id) => (accounts.isLogin(id) ? accounts.close(id) : agents.kill(id))); // ✕ : retiré aussi de l'équipe mémorisée
 
 function createWindow() {
+  // jamais plus grand que la zone de travail de l'écran où l'on se trouve (sinon le bord droit sort de l'écran)
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   win = new BrowserWindow({
-    width: 1500, height: 920, minWidth: 900, minHeight: 600,
+    width: Math.min(1500, area.width), height: Math.min(920, area.height), minWidth: Math.min(900, area.width), minHeight: Math.min(600, area.height),
     title: brand.NAME, backgroundColor: "#16130f", autoHideMenuBar: true,
     ...(process.platform === "darwin" && {
       titleBarStyle: "hiddenInset", vibrancy: "sidebar", trafficLightPosition: { x: 16, y: 12 },

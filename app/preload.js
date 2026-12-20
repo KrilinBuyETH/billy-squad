@@ -15,10 +15,13 @@ contextBridge.exposeInMainWorld("squad", {
   project: { current: call("project:current"), choose: call("project:choose") },
   roles: call("roles:list"),
   links: { list: call("links:list"), add: call("links:add"), update: call("links:update"), remove: call("links:remove") },
+  brain: { scan: call("brain:scan"), read: call("brain:read"), open: call("brain:open") },
   engines: call("engines:list"),
   agents: { open: call("agents:open"), restart: call("agents:restart"), pause: call("agents:pause"), resume: call("agents:resume"), stop: call("agents:stop"), list: call("agents:list"), onChange: on("agents:changed"), onFocus: on("agents:focus") },
   accounts: {
     list: call("accounts:list"), add: call("accounts:add"), remove: call("accounts:remove"), login: call("accounts:login"),
+    codexQuotas: call("accounts:codexQuotas"),
+    claudeQuotas: call("accounts:claudeQuotas"),
     setProject: call("accounts:setProject"), project: call("accounts:project"), setAgent: call("accounts:setAgent"), onChange: on("accounts:changed"),
   },
   projects: {

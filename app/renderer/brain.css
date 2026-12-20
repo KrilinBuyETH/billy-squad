@@ -1,0 +1,11 @@
+/* Graphe 3D du cerveau (panneau #brain). Fichier séparé : styles.css n'est pas touché. */
+#brain-search { flex: 1 1 140px; max-width: 260px; min-width: 100px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font: inherit; }
+#brain-bar { gap: 8px; }
+#brain-body { flex: 1; min-height: 0; display: flex; position: relative; }
+#brain-canvas { flex: 1; min-width: 0; width: 100%; height: 100%; display: block; cursor: grab; outline-offset: -2px; }
+#brain-canvas.drag { cursor: grabbing; }
+#brain-canvas.hover { cursor: pointer; }
+#brain-note { position: absolute; top: 0; right: 0; bottom: 0; z-index: 1; background: var(--bg); width: min(380px, 85%); box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-left: 1px solid var(--line); overflow: hidden; }
+#brain-note[hidden] { display: none; }
+#brain-note-text { flex: 1; min-height: 0; overflow: auto; margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; }
+#brain-msg { padding: 4px 14px; font-size: 12px; min-height: 1.4em; }

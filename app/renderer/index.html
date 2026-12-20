@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="mac.css">
   <link rel="stylesheet" href="settings.css">
+  <link rel="stylesheet" href="brain.css">
 </head>
 <body class="apple">
   <header>
@@ -33,6 +34,7 @@
           <button id="assets-btn" class="btn" data-i18n="header.assets" hidden>📦 Assets</button>
           <button id="links-btn" class="btn" data-i18n="header.links" hidden>🔗 Liens</button>
           <button id="accounts-btn" class="btn" data-i18n="header.accounts" hidden>👤 Comptes</button>
+          <button id="brain-btn" class="btn" hidden>🧠 Cerveau</button>
         </div>
       </div>
       <button id="help-btn" class="btn" data-i18n="guide.help">Aide</button>
@@ -94,6 +96,25 @@
         <span id="links-note" class="muted"></span>
       </form>
       <div id="links-list" class="panel-list"></div>
+    </section>
+    <section id="brain" class="panel" hidden>
+      <div class="skills-bar" id="brain-bar">
+        <button id="brain-close" class="btn" type="button"></button>
+        <b id="brain-title"></b>
+        <button id="brain-reload" class="btn" type="button"></button>
+        <span id="brain-count" class="muted"></span>
+        <input id="brain-search" type="search" maxlength="80" autocomplete="off">
+      </div>
+      <div id="brain-body">
+        <canvas id="brain-canvas" tabindex="0"></canvas>
+        <aside id="brain-note" hidden>
+          <b id="brain-note-title"></b>
+          <div id="brain-note-meta" class="muted"></div>
+          <pre id="brain-note-text"></pre>
+          <button id="brain-note-open" class="btn" type="button"></button>
+        </aside>
+      </div>
+      <div id="brain-msg" class="muted"></div>
     </section>
     <section id="connectors" class="panel" hidden>
       <div class="skills-bar">
@@ -358,6 +379,7 @@
   <script src="usage.js"></script>
   <script src="roles.js"></script>
   <script src="links.js"></script>
+  <script src="brain.js"></script>
   <script src="accounts.js"></script>
   <script src="about.js"></script>
   <script src="guide-auto.js"></script>

@@ -8,6 +8,8 @@ const crypto = require("crypto");
 const { execFile } = require("child_process");
 const { norm } = require("./keys");
 const { t } = require("./i18n");
+const { readCodexAccountLimits } = require("./usage");
+const { readClaudeAccountLimits } = require("./claude-statusline");
 
 const ENGINES = ["claude", "codex"];
 const principalId = (engine) => "principal-" + engine;
@@ -42,6 +44,7 @@ function createAccounts({ dataDir, emit = () => {}, pty = null, findEngine = nul
   const root = path.join(dataDir, "accounts");
   const checker = check || defaultCheck({ findEngine, baseEnv });
   const statusCache = new Map(); // id -> { at, value }
+  const quotaCaches = new Map(); // id -> cache des fichiers de session Codex
   const logins = new Map();      // termId -> pty
 
   const read = () => {
@@ -70,6 +73,20 @@ function createAccounts({ dataDir, emit = () => {}, pty = null, findEngine = nul
   }
   const view = async (a) => ({ id: a.id, label: a.label, engine: a.engine, principal: a.principal, connected: await connected(a) });
   const list = async () => Promise.all(all().map(view));
+
+  // Indépendant de list/connected : ces mesures locales ne lancent aucun programme.
+  const codexQuotas = () => Promise.all(all().filter((a) => a.engine === "codex").map(async (a) => {
+    let cache = quotaCaches.get(a.id);
+    if (!cache) { cache = new Map(); quotaCaches.set(a.id, cache); }
+    const home = a.principal ? path.join(os.homedir(), ".codex") : a.dir;
+    return { id: a.id, ...await readCodexAccountLimits(home, cache) };
+  }));
+
+  // Fichier de mesures appartenant à Billy Squad, distinct du dossier Claude et des réglages.
+  const claudeQuotaFile = (id) => typeof id === "string" && /^[a-z0-9-]+$/.test(id) ? path.join(dataDir, "claude-quotas", `${id}.json`) : null;
+  const claudeQuotas = () => all().filter((a) => a.engine === "claude").map((a) => ({
+    id: a.id, ...readClaudeAccountLimits(claudeQuotaFile(a.id)),
+  }));
 
   // Dossier d'un compte nouveau : seulement ce qui ne contient aucun secret.
   function seed(a) {
@@ -111,6 +128,11 @@ function createAccounts({ dataDir, emit = () => {}, pty = null, findEngine = nul
     if (inUse(id) || Object.values(data.projects).some((p) => p && p[a.engine] === id)) throw new Error(t("errors.accounts.inUse"));
     write({ ...data, accounts: data.accounts.filter((x) => x.id !== id) });
     statusCache.delete(id);
+    quotaCaches.delete(id);
+    if (a.engine === "claude") {
+      const quota = claudeQuotaFile(id);
+      if (quota) { try { fs.rmSync(quota, { force: true }); } catch (e) {} }
+    }
     // seulement notre propre dossier de données
     const inside = path.relative(root, a.dir);
     if (inside && !inside.startsWith("..") && !path.isAbsolute(inside)) fs.rmSync(a.dir, { recursive: true, force: true });
@@ -176,7 +198,7 @@ function createAccounts({ dataDir, emit = () => {}, pty = null, findEngine = nul
   // dossiers de config de tous les comptes d'un assistant (null = Principal)
   const homes = (engine) => [null, ...read().accounts.filter((a) => a.engine === engine).map((a) => a.dir)];
 
-  return { homes, list, add, remove, login, setProject, projectAccounts, resolve, valid, isLogin, write: write_, resize, close, get };
+  return { homes, list, codexQuotas, claudeQuotas, claudeQuotaFile, add, remove, login, setProject, projectAccounts, resolve, valid, isLogin, write: write_, resize, close, get };
 }
 
 module.exports = { createAccounts, COPIED, principalId };

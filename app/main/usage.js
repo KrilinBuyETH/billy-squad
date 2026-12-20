@@ -100,6 +100,23 @@ function readClaude(state, lines) {
   state.totals = t;
 }
 
+function codexLimit(limit, minutes) {
+  if (!limit || !Number.isFinite(limit.used_percent)) return null;
+  if (limit.window_minutes != null && limit.window_minutes !== minutes) return null;
+  const reset = limit.resets_at * 1000;
+  return {
+    percent: Math.min(100, Math.max(0, limit.used_percent)),
+    resetsAt: Number.isFinite(reset) && reset > 0 && reset <= 8.64e15 ? reset : null,
+  };
+}
+
+function codexLimits(rateLimits) {
+  return {
+    primary: codexLimit(rateLimits?.primary, 300),
+    secondary: codexLimit(rateLimits?.secondary, 10080),
+  };
+}
+
 function readCodex(state, lines) {
   for (const line of lines) {
     if (!line.includes('"token_count"')) continue;
@@ -118,9 +135,91 @@ function readCodex(state, lines) {
       state.context = (p.info.last_token_usage || {}).input_tokens || 0;
       state.contextMax = p.info.model_context_window || null;
     }
-    const q = p && p.rate_limits && p.rate_limits.primary;
-    if (q) state.quota = { percent: q.used_percent, resetsAt: q.resets_at ? q.resets_at * 1000 : null };
+    const limits = codexLimits(p?.rate_limits);
+    if (limits.primary) state.quota = limits.primary;
+    if (limits.secondary) state.quotaSecondary = limits.secondary;
   }
+}
+
+// Recherche depuis la fin : les sessions de longue durée peuvent être très volumineuses.
+// Les lignes tronquées ou autres événements ne fournissent aucune mesure.
+async function lastCodexLimits(file, fallbackAt) {
+  const found = { primary: null, secondary: null };
+  const complete = () => found.primary && found.secondary;
+  function collect(line) {
+    if (!line.includes('"token_count"')) return;
+    try {
+      const event = JSON.parse(line);
+      if (event.payload?.type !== "token_count") return;
+      const at = Date.parse(event.timestamp) || fallbackAt;
+      const limits = codexLimits(event.payload.rate_limits);
+      for (const key of ["primary", "secondary"]) {
+        if (!found[key] && limits[key]) found[key] = { at, limit: limits[key] };
+      }
+    } catch (e) {}
+  }
+  try {
+    const fd = await fs.promises.open(file, "r");
+    try {
+      let position = (await fd.stat()).size;
+      let pending = Buffer.alloc(0);
+      while (position > 0 && !complete()) {
+        const size = Math.min(position, 64 * 1024);
+        position -= size;
+        const buffer = Buffer.alloc(size);
+        const { bytesRead } = await fd.read(buffer, 0, size, position);
+        const block = Buffer.concat([buffer.subarray(0, bytesRead), pending]);
+        let end = block.length;
+        while (end > 0 && !complete()) {
+          const newline = block.lastIndexOf(10, end - 1);
+          if (newline < 0) break;
+          collect(block.toString("utf8", newline + 1, end));
+          end = newline;
+        }
+        pending = block.subarray(0, end);
+      }
+      if (position === 0 && !complete()) collect(pending.toString("utf8"));
+    } finally { await fd.close(); }
+  } catch (e) { return null; }
+  return found;
+}
+
+// Par compte, uniquement les fichiers .jsonl de sessions (jamais auth.json).
+// Le cache évite de relire les sessions inchangées à chaque rafraîchissement.
+async function readCodexAccountLimits(home, cache = new Map()) {
+  const result = { primary: null, secondary: null };
+  if (!home) return result;
+  const base = path.join(home, "sessions");
+  try { if (!fs.lstatSync(base).isDirectory()) return result; } catch (e) { return result; }
+  const seen = new Set();
+  const latest = { primary: null, secondary: null };
+  async function walk(dir, depth) {
+    for (const entry of entries(dir)) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (depth < 3) await walk(file, depth + 1);
+      } else if (entry.isFile() && entry.name.endsWith(".jsonl")) {
+        seen.add(file);
+        let st;
+        try { st = await fs.promises.stat(file); } catch (e) { continue; }
+        let saved = cache.get(file);
+        if (!saved || saved.size !== st.size || saved.mtime !== st.mtimeMs) {
+          const limits = await lastCodexLimits(file, st.mtimeMs);
+          if (!limits) continue;
+          saved = { size: st.size, mtime: st.mtimeMs, limits };
+          cache.set(file, saved);
+        }
+        for (const key of ["primary", "secondary"]) {
+          const observation = saved.limits[key];
+          if (observation && (!latest[key] || observation.at > latest[key].at)) latest[key] = observation;
+        }
+      }
+    }
+  }
+  await walk(base, 0);
+  for (const file of cache.keys()) if (!seen.has(file)) cache.delete(file);
+  for (const key of ["primary", "secondary"]) result[key] = latest[key]?.limit || null;
+  return result;
 }
 
 const emptyState = () => ({ file: null, offset: 0, messages: new Map(), totals: null, base: zero(), context: 0, contextMax: null, quota: null });
@@ -133,7 +232,9 @@ function usageOf(agent) {
     if (s.file) (agent.engine === "claude" ? readClaude : readCodex)(s, newLines(s));
   } catch (e) {}
   const t = add(add(zero(), s.base), s.totals || zero());
-  return { ...t, input: t.fresh, total: t.fresh + t.cacheWrite + t.cacheRead + t.output, context: s.context, lastCall: s.lastCall || 0, contextMax: s.contextMax, quota: s.quota };
+  const result = { ...t, input: t.fresh, total: t.fresh + t.cacheWrite + t.cacheRead + t.output, context: s.context, lastCall: s.lastCall || 0, contextMax: s.contextMax, quota: s.quota };
+  if (agent.engine === "codex") result.quotaSecondary = s.quotaSecondary || null;
+  return result;
 }
 
 // Après un /clear : nouvelle conversation, les totaux déjà dépensés restent comptés.
@@ -141,6 +242,7 @@ function nextConversation(agent) {
   usageOf(agent);
   const s = agent.usage;
   agent.usage = { ...emptyState(), base: add(add(zero(), s.base), s.totals || zero()), quota: s.quota };
+  if (agent.engine === "codex") agent.usage.quotaSecondary = s.quotaSecondary;
 }
 
 // La conversation Codex la plus récente de cet agent (/clear en ouvre une autre).
@@ -195,4 +297,4 @@ function carryOver(engine, id, from, to) {
   return false;
 }
 
-module.exports = { carryOver, usageOf, nextConversation, newerCodex, findClaude, findCodex, findCodexById, threadIdOf };
+module.exports = { carryOver, usageOf, nextConversation, newerCodex, findClaude, findCodex, findCodexById, threadIdOf, readCodexAccountLimits };

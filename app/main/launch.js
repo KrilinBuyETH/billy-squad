@@ -53,7 +53,7 @@ function baseEnv() {
 // forme attendue par les règles d'autorisation de Claude : //c/Users/...
 const claudePath = (p) => "//" + p.replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_m, d) => d.toLowerCase()).replace(/^\/+/, "");
 
-function buildLaunch({ engine, name, title, instructions, readDir, sessionId, resumeId, fork, readDirs = [], extraEnv = {}, servers = [], busUrl, token, configDir, model = "", effort = "", codexRights = {}, deny = [], rappel = "" }, resolveEngine = findEngine) {
+function buildLaunch({ engine, name, title, instructions, readDir, sessionId, resumeId, fork, readDirs = [], extraEnv = {}, servers = [], busUrl, token, configDir, model = "", effort = "", codexRights = {}, deny = [], rappel = "", claudeQuotaFile = null }, resolveEngine = findEngine) {
   const found = resolveEngine(engine);
   if (!found) {
     throw new Error(t(engine === "claude" ? "errors.launch.claudeMissing" : "errors.launch.codexMissing"));
@@ -79,6 +79,10 @@ function buildLaunch({ engine, name, title, instructions, readDir, sessionId, re
     const rappelHook = { type: "command", command: `node "${slash(path.join(__dirname, "rappel-hook.js"))}" "${slash(rappelFile)}"` };
     const beforeCleanup = cleanup;
     cleanup = () => { beforeCleanup(); fs.rmSync(rappelFile, { force: true }); };
+    const sessionSettings = { crossSessionInbound: "refuse", hooks: { SessionStart: [{ matcher: "clear", hooks: [hook, rappelHook] }, { matcher: "compact|resume", hooks: [rappelHook] }] } };
+    if (claudeQuotaFile) {
+      sessionSettings.statusLine = { type: "command", command: `node "${slash(path.join(__dirname, "claude-statusline.js"))}" "${slash(claudeQuotaFile)}"` };
+    }
     args = [
       "--mcp-config", file,
       "--allowedTools", "mcp__squad",
@@ -88,7 +92,7 @@ function buildLaunch({ engine, name, title, instructions, readDir, sessionId, re
       // la messagerie intégrée de Claude pourrait écrire à des sessions hors de l'équipe
       "--disallowedTools", "SendMessage", "ListAgents", ...deny,
       // et les autres sessions Claude du PC ne peuvent rien lui envoyer
-      "--settings", JSON.stringify({ crossSessionInbound: "refuse", hooks: { SessionStart: [{ matcher: "clear", hooks: [hook, rappelHook] }, { matcher: "compact|resume", hooks: [rappelHook] }] } }),
+      "--settings", JSON.stringify(sessionSettings),
       "--name", title || name,
       ...(model ? ["--model", model] : []),
       ...(effort ? ["--effort", effort] : []),
