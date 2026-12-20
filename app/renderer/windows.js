@@ -348,13 +348,80 @@
     return hit ? hit[0] : null;
   }
 
-  // Échange de place : on glisse la poignée ⠿ sur une autre fenêtre ; les deux feuilles échangent.
+  // ---------- dépôt sur un bord ----------
+  // Glisser sur la bande extérieure (25 %) d'une fenêtre : la fenêtre glissée s'insère de ce côté
+  // (aperçu bleu). Le centre reste l'échange.
+  const EDGE_BAND = 0.25;
+  let dropBand = null;
+
+  // Aperçu = rectangle exact que la fenêtre glissée occupera après le dépôt (arbre candidat).
+  function showBand(plan, src) {
+    if (!dropBand) { dropBand = el("div", "drop-band"); dropBand.hidden = true; grid.append(dropBand); }
+    const saved = rectsByNode;
+    rectsByNode = new Map();
+    const r = rects(plan, root(), new Map()).get(src);
+    rectsByNode = saved;
+    if (!r) return hideBand();
+    Object.assign(dropBand.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" });
+    dropBand.hidden = false;
+  }
+  function hideBand() { if (dropBand) dropBand.hidden = true; }
+
+  // Zone sous le pointeur : "c" (centre = échange) ou le bord le plus proche "n|e|s|w" si la distance est < 25 %.
+  function zoneAt(x, y, t) {
+    const r = t.el.getBoundingClientRect();
+    const fx = (x - r.left) / r.width, fy = (y - r.top) / r.height;
+    const d = { w: fx, e: 1 - fx, n: fy, s: 1 - fy };
+    let edge = "w";
+    for (const k of ["e", "n", "s"]) if (d[k] < d[edge]) edge = k;
+    return d[edge] < EDGE_BAND ? edge : "c";
+  }
+
+  // Arbre résultant du dépôt de « src » sur le bord « edge » de « target », ou null si refusé.
+  // Travaille sur une copie : l'arbre réel ne change qu'au relâchement.
+  function planEdge(src, target, edge) {
+    if (grid.classList.contains("has-max") || src === target) return null;
+    const cur = tiles.get(src), tgt = tiles.get(target);
+    if (!cur || !tgt || cur.el.classList.contains("max") || tgt.el.classList.contains("max")) return null;
+    const cand = structuredClone(tree);
+    const path = pathTo(cand, src);
+    if (!path || !path.length) return null;
+    const [parent, side] = path[path.length - 1];
+    const sibling = side === "a" ? parent.b : parent.a;
+    if (sibling.id === target) return null; // frère direct : pas de dépôt
+    let next = cand;
+    if (path.length === 1) next = sibling;
+    else { const [grand, gside] = path[path.length - 2]; grand[gside] = sibling; }
+    const leaf = findLeaf(next, target);
+    if (!leaf) return null;
+    const dir = edge === "e" || edge === "w" ? "h" : "v";
+    const first = edge === "e" || edge === "s"; // la cible reste à gauche / en haut
+    delete leaf.id;
+    Object.assign(leaf, {
+      dir, ratio: 0.5,
+      a: first ? { id: target } : { id: src },
+      b: first ? { id: src } : { id: target },
+    });
+    // Minimums vérifiés sur le résultat réel (le départ agrandit son ancien frère).
+    const root0 = root();
+    if (minSize(next, "w") > root0.w + 0.5 || minSize(next, "h") > root0.h + 0.5) return null;
+    const saved = rectsByNode;
+    rectsByNode = new Map();
+    const area = rects(next, root0, new Map());
+    rectsByNode = saved;
+    const ok = (r) => r && r.w >= MIN_W - 0.5 && r.h >= MIN_H - 0.5;
+    if (!ok(area.get(src)) || !ok(area.get(target))) return null;
+    return next;
+  }
+
+  // Échange de place (centre) ou dépôt sur un bord : on glisse la poignée ⠿ sur une autre fenêtre.
   function startSwap(event, id, tile) {
     event.preventDefault();
     savedFull = null;
     const start = rect(tile), from = { x: event.clientX, y: event.clientY };
     const holder = event.target;
-    let moved = false, over = null;
+    let moved = false, over = null, zone = null, plan = null;
+    const overTile = () => (over ? visible().find(([k]) => k === over)?.[1] : null);
     holder.setPointerCapture(event.pointerId);
     const move = (e) => {
       const dx = e.clientX - from.x, dy = e.clientY - from.y;
@@ -362,26 +429,37 @@
       if (!moved) { moved = true; busy = true; tile.el.classList.add("swapping"); }
       apply(tile, { ...start, x: start.x + dx, y: start.y + dy });
       const under = tileUnder(e.clientX, e.clientY, id);
-      if (under !== over) {
-        if (over) visible().find(([k]) => k === over)?.[1].el.classList.remove("swap-target");
-        over = under;
-        if (over) visible().find(([k]) => k === over)?.[1].el.classList.add("swap-target");
+      const t = under ? visible().find(([k]) => k === under)?.[1] : null;
+      const z = t ? zoneAt(e.clientX, e.clientY, t) : null;
+      if (under !== over || z !== zone) {
+        overTile()?.el.classList.remove("swap-target");
+        hideBand();
+        over = under; zone = z; plan = null;
+        if (t && z === "c") t.el.classList.add("swap-target");
+        if (t && z !== "c") {
+          plan = planEdge(id, under, z);
+          if (plan) showBand(plan, id);
+        }
       }
     };
-    const stop = () => {
+    const stop = (e) => {
       holder.removeEventListener("pointermove", move);
       holder.removeEventListener("pointerup", stop);
       holder.removeEventListener("pointercancel", stop);
       tile.el.classList.remove("swapping");
-      if (over) visible().find(([k]) => k === over)?.[1].el.classList.remove("swap-target");
+      overTile()?.el.classList.remove("swap-target");
+      hideBand();
       busy = false;
       if (!moved) return;
-      if (over) {
+      if (plan) {
+        // Bord : seulement au relâchement (pas si le geste est annulé).
+        if (e && e.type === "pointerup") { tree = plan; persist(); }
+      } else if (over && zone === "c") {
         const a = findLeaf(tree, id), b = findLeaf(tree, over);
         if (a && b) [a.id, b.id] = [b.id, a.id];
         persist();
       }
-      render(true); // revient à sa place ou prend celle de la cible, animé
+      render(true); // revient à sa place, prend celle de la cible, ou s'insère sur le bord, animé
     };
     holder.addEventListener("pointermove", move);
     holder.addEventListener("pointerup", stop);
