@@ -68,7 +68,7 @@ function rappelFor(role) {
   return reminder(role); // règle de parole complète + passation/rapport, 700 caractères au plus
 }
 
-function createAgents({ onAttention = () => {}, accounts = null, configDir, dataDir, emit, library = null, connectors = null, projectsRoot = null, services = null, settings = null, roles = null, links = null }) {
+function createAgents({ onAttention = () => {}, accounts = null, configDir, dataDir, emit, library = null, connectors = null, projectsRoot = null, services = null, settings = null, roles = null, links = null, lessons = null }) {
   const catalog = roles || createRoleCatalog(dataDir);
   const agents = new Map(); // id -> agent
   const projects = dataDir ? createProjects(dataDir) : null;
@@ -179,7 +179,7 @@ function createAgents({ onAttention = () => {}, accounts = null, configDir, data
   const dueFor = (a) => clearDue(usageOf(a), Date.now(), limitNow());
 
   // Passation demandée par l'app quand le seuil est dépassé et l'agent au repos (une fois par conversation).
-  const PASSATION = (a) => `Ton contexte est plein : écris ta passation dans vault/Journal/${a.role}.md (fait, reste, fichiers, prochaine étape), puis appelle task_done. Si un coéquipier attend ton rapport, envoie-le d'abord (send_message).`;
+  const PASSATION = (a) => `Ton contexte est plein : écris ta passation dans vault/Journal/${a.role}.md (fait, reste, fichiers, prochaine étape) ; si tu as appris un piège durable, write_lesson ; puis appelle task_done. Si un coéquipier attend ton rapport, envoie-le d'abord (send_message).`;
   function watchPassation() {
     for (const a of agents.values()) {
       const screen = a.status === "ready" ? screenText(a) : "";
@@ -197,9 +197,15 @@ function createAgents({ onAttention = () => {}, accounts = null, configDir, data
     if (!a.clearAsked || a.status !== "ready" || a.sending) return;
     // le joueur a repris la main : on ne vide pas
     if (a.typedAt > a.clearAsked) { a.clearAsked = 0; return; }
-    if (now - a.outputAt < QUIET_BEFORE_CLEAR || a.draft > 0 || holdsLock(a, teamNames(a))) return;
+    const why = (r) => { if (a.clearWhy !== r) { a.clearWhy = r; console.log(`[clear] ${a.name} : pas de /clear (${r})`); } };
+    if (now - a.outputAt < QUIET_BEFORE_CLEAR) return why("écran pas calme");
+    if (a.draft > 0) return why("texte en cours de frappe");
+    if (holdsLock(a, teamNames(a))) return why("verrou UEFN");
     const screen = screenText(a);
-    if (hasDialog(screen) || /esc to interrupt/i.test(screen) || !dueFor(a)) return;
+    if (hasDialog(screen)) return why("dialogue ouvert");
+    if (/esc to interrupt/i.test(screen)) return why("agent occupé");
+    if (!dueFor(a)) return why("contexte sous le seuil " + limitNow());
+    a.clearWhy = null;
     a.clearAsked = 0;
     a.sending = true;
     if (a.engine === "codex") captureThread(a);
@@ -248,6 +254,7 @@ function createAgents({ onAttention = () => {}, accounts = null, configDir, data
   const bus = createBus({
     services,
     links,
+    lessons,
     catalog: { search: (me, q) => (catalogApi ? catalogApi.search(me, q) : "Aucun catalogue."),
       request: (me, args) => catalogApi.request(Object.assign(me, { engines: (role) => enginesOf(me.projectDir, role) }), args) },
     onDone: taskDone,

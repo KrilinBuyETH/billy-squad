@@ -12,7 +12,37 @@ function accountQuotaIndicator(limits, locale) {
     ? new Date(resetsAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "—";
   return { fill: primary, primary: display(primary), secondary: display(secondary), reset };
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { accountQuotaIndicator };
+// Total par assistant : marge restante moyenne (100 - % utilisé) des comptes mesurés, + compte le plus chargé.
+// Mesure périmée (remise à zéro passée) ou absente : exclue, jamais comptée comme 0 %.
+function totalQuotas(accounts, limitsById, now) {
+  const valid = (limit) => Number.isFinite(limit?.percent) && !(Number.isFinite(limit.resetsAt) && limit.resetsAt > 0 && limit.resetsAt <= now)
+    ? Math.min(100, Math.max(0, limit.percent)) : null;
+  const out = [];
+  for (const engine of ["claude", "codex"]) {
+    const list = accounts.filter((a) => a.engine === engine);
+    if (!list.length) continue;
+    const sums = { primary: [], secondary: [] };
+    let worst = null, measured = 0;
+    for (const a of list) {
+      const limits = limitsById.get(a.id);
+      let any = false;
+      for (const key of ["primary", "secondary"]) {
+        const v = valid(limits?.[key]);
+        if (v === null) continue;
+        any = true;
+        sums[key].push(v);
+        if (!worst || v > worst.percent) worst = { name: a.label, percent: v, window: key };
+      }
+      if (any) measured++;
+    }
+    if (!measured) continue;
+    const left = (arr) => arr.length ? Math.round(100 - arr.reduce((x, y) => x + y, 0) / arr.length) : null;
+    out.push({ engine, measured, total: list.length, left5h: left(sums.primary), leftWeek: left(sums.secondary), worst,
+      level: worst.percent >= 95 ? "red" : worst.percent >= 80 ? "orange" : "ok" });
+  }
+  return out;
+}
+if (typeof module !== "undefined" && module.exports) module.exports = { accountQuotaIndicator, totalQuotas };
 
 if (typeof window !== "undefined") (() => {
   const api = window.squad && window.squad.accounts;
@@ -163,17 +193,69 @@ if (typeof window !== "undefined") (() => {
     }
   }
 
+  // Compteur total de l'en-tête : une ligne par assistant, caché sans mesure.
+  function renderTotal() {
+    const box = $("quota-total");
+    const rows = totalQuotas(accounts, quotaData, Date.now());
+    box.replaceChildren();
+    box.hidden = !rows.length;
+    if (!rows.length) return;
+    const lang = currentLanguage();
+    const pct = (n) => n === null ? "—" : n.toLocaleString(lang) + " %";
+    const tip = [t("accounts.totalTitle")];
+    for (const r of rows) {
+      const name = t(r.engine === "codex" ? "accounts.codex" : "accounts.claude");
+      const worst = t("accounts.totalWorst", { name: r.worst.name, percent: Math.round(r.worst.percent).toLocaleString(lang), window: t(r.worst.window === "primary" ? "accounts.quota5h" : "accounts.quotaWeek") });
+      const count = t("accounts.totalMeasured", { n: r.measured, total: r.total });
+      const alert = r.level === "red" ? t("accounts.totalRed") : r.level === "orange" ? t("accounts.totalOrange") : "";
+      const left = t("accounts.totalLeft", { h5: pct(r.left5h), week: pct(r.leftWeek) });
+      // une seule ligne courte ; tout le détail (compte le plus chargé, mesurés, alerte) est dans l'info-bulle
+      box.append(el("div", "quota-total-row " + r.level, (alert ? "⚠ " : "") + name + " · " + left));
+      tip.push(name + " : " + left + " · " + worst + " · " + count + (alert ? " · " + alert : ""));
+    }
+    box.title = tip.join("\n");
+    box.setAttribute("aria-label", tip.join(". "));
+  }
+  $("quota-total").onclick = () => $("accounts-btn").click();
+  $("quota-total").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("accounts-btn").click(); } };
+
   function refreshQuotas() {
-    if ((panel.hidden && !tiles.size) || quotaRequest) return quotaRequest;
+    if ((!accounts.length && panel.hidden && !tiles.size) || quotaRequest) return quotaRequest;
     quotaRequest = Promise.all([api.codexQuotas(), api.claudeQuotas()]).then((groups) => {
       quotaData = new Map(groups.flat().map((item) => [item.id, item]));
       renderQuotas();
+      renderTotal();
       for (const [id, tile] of tiles) {
         const agent = byAgent.get(id);
         if (agent) updateQuotaIndicator(tile, agent);
       }
     }).finally(() => { quotaRequest = null; });
     return quotaRequest;
+  }
+
+  // Renommer : champ dans la cellule du nom (Entrée = valider, Échap = annuler). L'id et le dossier ne changent pas.
+  function startRename(a, cell, button) {
+    if (cell.querySelector("input")) return;
+    const input = el("input");
+    input.type = "text";
+    input.maxLength = 40;
+    input.value = a.label;
+    input.setAttribute("aria-label", t("accounts.renameField"));
+    let done = false;
+    const close = () => { done = true; refresh().catch(showError); };
+    input.onkeydown = async (e) => {
+      if (e.key === "Escape") { e.preventDefault(); return close(); }
+      if (e.key !== "Enter" || done) return;
+      e.preventDefault();
+      done = true;
+      $("error").hidden = true;
+      try { await api.rename(a.id, input.value); note(t("accounts.renamed")); } catch (err) { showError(err); }
+      refresh().catch(showError);
+    };
+    input.onblur = () => { if (!done) close(); };
+    cell.replaceChildren(input);
+    input.focus();
+    input.select();
   }
 
   async function refresh() {
@@ -187,7 +269,8 @@ if (typeof window !== "undefined") (() => {
     for (const name of [t("accounts.account"), t("accounts.engine"), t("accounts.status"), t("accounts.quotaTitle"), ""]) head.append(el("th", "", name));
     for (const a of accounts) {
       const row = table.insertRow();
-      row.insertCell().append(el("b", "", a.label + (a.principal ? t("accounts.principal") : "")));
+      const nameCell = row.insertCell();
+      nameCell.append(el("b", "", a.label + (a.principal ? t("accounts.principal") : "")));
       row.insertCell().append(el("span", "", a.engine === "codex" ? t("accounts.codex") : t("accounts.claude")));
       row.insertCell().append(el("span", a.connected ? "ok" : "warn", a.connected ? t("accounts.connected") : t("accounts.disconnected")));
       const quota = row.insertCell();
@@ -198,6 +281,11 @@ if (typeof window !== "undefined") (() => {
       login.onclick = () => connect(a).catch(showError);
       actions.append(login);
       if (!a.principal) {
+        const rename = el("button", "btn small", "✏️");
+        rename.title = t("accounts.rename");
+        rename.setAttribute("aria-label", t("accounts.rename") + " " + a.label);
+        rename.onclick = () => startRename(a, nameCell, rename);
+        actions.append(" ", rename);
         const remove = el("button", "btn small", t("accounts.delete"));
         remove.onclick = async () => {
           if (!(await confirmStop(t("accounts.confirmDelete", { name: a.label }), t("accounts.delete")))) return;
@@ -261,6 +349,7 @@ if (typeof window !== "undefined") (() => {
   };
   // changement de langue : barre du haut, fenêtres des agents et écran Comptes (même ouvert)
   document.addEventListener("squad:lang", () => {
+    renderTotal();
     renderTop();
     decorate();
     if (!panel.hidden) refresh().catch(() => {});

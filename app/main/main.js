@@ -103,7 +103,8 @@ const onAttention = ({ id, name, title }) => {
   n.on("click", () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); emit("agents:focus", id); });
   n.show();
 };
-const agents = createAgents({ onAttention, accounts, roles, settings, services, library, links, connectors, projectsRoot: process.env.SQUAD_ROOT || path.join(app.getPath("documents"), "ClaudeSquad"), configDir: path.join(app.getPath("userData"), "mcp"), dataDir: app.getPath("userData"), emit });
+const lessons = require("./lessons").createLessons(path.join(process.env.SQUAD_ROOT || path.join(app.getPath("documents"), "ClaudeSquad"), "_Cerveau"));
+const agents = createAgents({ onAttention, accounts, roles, settings, services, library, links, lessons, connectors, projectsRoot: process.env.SQUAD_ROOT || path.join(app.getPath("documents"), "ClaudeSquad"), configDir: path.join(app.getPath("userData"), "mcp"), dataDir: app.getPath("userData"), emit });
 require("../skills/ipc").init({ ipcMain, dataDir: app.getPath("userData") });
 // catalogue skills + MCP : une demande d agent passe toujours par une boite de confirmation du joueur
 const catalog = require("./catalog").createCatalog({
@@ -168,6 +169,7 @@ ipcMain.handle("accounts:codexQuotas", () => accounts.codexQuotas());
 ipcMain.handle("accounts:claudeQuotas", () => accounts.claudeQuotas());
 ipcMain.handle("accounts:add", (_e, engine, label) => accounts.add(engine, label));
 ipcMain.handle("accounts:remove", (_e, id) => accounts.remove(id));
+ipcMain.handle("accounts:rename", (_e, id, label) => accounts.rename(id, label));
 ipcMain.handle("accounts:login", (_e, id, size) => accounts.login(id, size));
 // change le compte du projet ; renvoie les comptes du projet et les agents ouverts qui ne l'utilisent pas encore
 ipcMain.handle("accounts:setProject", (_e, dir, engine, id) => ({ accounts: accounts.setProject(dir, engine, id), stale: agents.staleIn(dir) }));

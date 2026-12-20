@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld("squad", {
   tools: { check: call("tools:check"), install: call("tools:install"), openNode: call("tools:openNode") },
   agents: { open: call("agents:open"), restart: call("agents:restart"), pause: call("agents:pause"), resume: call("agents:resume"), stop: call("agents:stop"), list: call("agents:list"), onChange: on("agents:changed"), onFocus: on("agents:focus") },
   accounts: {
-    list: call("accounts:list"), add: call("accounts:add"), remove: call("accounts:remove"), login: call("accounts:login"),
+    list: call("accounts:list"), add: call("accounts:add"), remove: call("accounts:remove"), rename: call("accounts:rename"), login: call("accounts:login"),
     codexQuotas: call("accounts:codexQuotas"),
     claudeQuotas: call("accounts:claudeQuotas"),
     setProject: call("accounts:setProject"), project: call("accounts:project"), setAgent: call("accounts:setAgent"), onChange: on("accounts:changed"),

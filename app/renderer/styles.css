@@ -351,3 +351,11 @@ body.tools-open #connectors, body.tools-open #catalog, body.tools-open #services
 .tile.waiting { border-color: var(--accent2); }
 .project .dot.wait { color: var(--accent2); }
 .settings-check.notif { display: block; padding: 6px 0; }
+
+/* Compteur total des quotas : une ligne par assistant, à gauche du bouton « Ouvrir la fenêtre » (même groupe : ils passent à la ligne ensemble). */
+.open-group { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; }
+.quota-total { display: flex; flex-direction: column; gap: 0; font-size: 12px; line-height: 1.25; cursor: pointer; padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
+.quota-total:hover { background: var(--bg); }
+.quota-total-row { white-space: nowrap; }
+.quota-total-row.orange { color: #e8a13a; }
+.quota-total-row.red { color: #ff6b5e; font-weight: 600; }

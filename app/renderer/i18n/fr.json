@@ -680,5 +680,15 @@
   "tools.stillMissing": "{name} est installé mais pas encore trouvé : fermez et relancez Billy Squad.",
   "tools.errorInstall": "Installation impossible.",
   "tools.loginReminder": "Connexion à faire vous-même : lancez {name} dans un terminal et connectez-vous. Billy Squad ne lit jamais vos identifiants.",
-  "tools.check": "Vérifier les outils"
+  "tools.check": "Vérifier les outils",
+  "accounts.totalTitle": "Quotas des comptes",
+  "accounts.totalLeft": "reste 5 h {h5} · sem. {week}",
+  "accounts.totalWorst": "le plus chargé : {name} {percent} % ({window})",
+  "accounts.totalMeasured": "{n}/{total} comptes mesurés",
+  "accounts.totalOrange": "bientôt plein",
+  "accounts.totalRed": "presque plein",
+  "errors.accounts.mainNoRename": "Le compte Principal ne peut pas être renommé.",
+  "accounts.rename": "Renommer",
+  "accounts.renamed": "Compte renommé.",
+  "accounts.renameField": "Nouveau nom du compte"
 }

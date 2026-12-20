@@ -34,13 +34,23 @@ const TOOLS = [
       role: { type: "string", description: "Chef seulement : rôle visé" } } } },
   { name: "list_links", description: "Liste les liens GitHub de référence donnés par le joueur (lecture seule). Aucun clone ni téléchargement.",
     inputSchema: { type: "object", properties: {} } },
+  { name: "write_lesson", description: "Écrit une leçon durable dans le cerveau (Lecons/). Une par minute, jamais d écrasement, aucun secret. Pour un piège réel et réutilisable, pas pour un journal.",
+    inputSchema: { type: "object", required: ["title", "problem", "solution"], properties: {
+      title: { type: "string", description: "Titre court (100 car. max)" },
+      problem: { type: "string", description: "Le piège ou le besoin" },
+      solution: { type: "string", description: "Ce qui marche" },
+      category: { type: "string", description: "Dossier : General, Roblox, UEFN, Web, Electron… (General par défaut)" },
+      tags: { type: "array", items: { type: "string" }, description: "Mots-clés (6 max)" },
+      project: { type: "string", description: "Projet concerné (facultatif)" } } } },
+  { name: "search_lessons", description: "Cherche dans les leçons du cerveau (Lecons/). Utile avant de toucher un sujet déjà rencontré.",
+    inputSchema: { type: "object", required: ["query"], properties: { query: { type: "string", description: "Mots à chercher" } } } },
   { name: "task_done", description: "Ta tâche est finie, notée au journal, et tu n'attends rien : ton contexte sera vidé (/clear) si c'est utile. Jamais en pleine tâche ni avec le verrou UEFN.",
     inputSchema: { type: "object", properties: {} } },
   { name: "inbox", description: "Lit les messages reçus pas encore affichés dans ta fenêtre.",
     inputSchema: { type: "object", properties: {} } },
 ];
 
-function createBus({ onConnected = () => {}, onMessage = () => {}, onDone = () => "", onUnreturned = () => {}, services = null, catalog = null, links = null } = {}) {
+function createBus({ onConnected = () => {}, onMessage = () => {}, onDone = () => "", onUnreturned = () => {}, services = null, catalog = null, links = null, lessons = null } = {}) {
   const tasks = createTasks();
   const peers = new Map(); // jeton -> { name, role, engine, team, queue }
   let server = null;
@@ -69,6 +79,14 @@ function createBus({ onConnected = () => {}, onMessage = () => {}, onDone = () =
     if (tool === "request_catalog") {
       if (!catalog) throw new Error("Aucun catalogue.");
       return catalog.request(me, args);
+    }
+    if (tool === "write_lesson") {
+      if (!lessons) throw new Error("Cerveau indisponible.");
+      return lessons.write(me, args);
+    }
+    if (tool === "search_lessons") {
+      if (!lessons) throw new Error("Cerveau indisponible.");
+      return lessons.search(args);
     }
     if (tool === "list_links") return links ? (links.block() || "Aucun lien.") : "Aucun lien.";
     // grant_skill : débranché (plus listé dans TOOLS). Réactiver avec SKILLS_ON dans catalog.js.

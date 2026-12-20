@@ -680,5 +680,15 @@
   "tools.stillMissing": "{name} is installed but not found yet: close and restart Billy Squad.",
   "tools.errorInstall": "Installation not possible.",
   "tools.loginReminder": "Sign in yourself: run {name} in a terminal and log in. Billy Squad never reads your credentials.",
-  "tools.check": "Check tools"
+  "tools.check": "Check tools",
+  "accounts.totalTitle": "Account quotas",
+  "accounts.totalLeft": "left 5 h {h5} · wk {week}",
+  "accounts.totalWorst": "most used: {name} {percent}% ({window})",
+  "accounts.totalMeasured": "{n}/{total} accounts measured",
+  "accounts.totalOrange": "nearly full",
+  "accounts.totalRed": "almost full",
+  "errors.accounts.mainNoRename": "The Main account cannot be renamed.",
+  "accounts.rename": "Rename",
+  "accounts.renamed": "Account renamed.",
+  "accounts.renameField": "New account name"
 }

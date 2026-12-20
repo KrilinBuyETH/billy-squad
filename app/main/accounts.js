@@ -105,12 +105,18 @@ function createAccounts({ dataDir, emit = () => {}, pty = null, findEngine = nul
     return skipped;
   }
 
-  function add(engine, label) {
-    if (!ENGINES.includes(engine)) throw new Error(t("errors.accounts.unknownEngine"));
+  // Même règle pour ajouter et renommer : 40 caractères, pas vide, pas « Principal », pas de doublon par assistant.
+  function cleanName(engine, label, selfId) {
     const name = String(label || "").replace(/[\x00-\x1f]/g, " ").trim().slice(0, 40);
     if (!name) throw new Error(t("errors.accounts.nameMissing"));
+    if (name.toLowerCase() === "principal" || all().some((a) => a.id !== selfId && a.engine === engine && a.label.toLowerCase() === name.toLowerCase())) throw new Error(t("errors.accounts.nameTaken"));
+    return name;
+  }
+
+  function add(engine, label) {
+    if (!ENGINES.includes(engine)) throw new Error(t("errors.accounts.unknownEngine"));
+    const name = cleanName(engine, label, null);
     const data = read();
-    if (name.toLowerCase() === "principal" || all().some((a) => a.engine === engine && a.label.toLowerCase() === name.toLowerCase())) throw new Error(t("errors.accounts.nameTaken"));
     let id = `${engine}-${slug(name) || "compte"}`;
     for (let n = 1; all().some((a) => a.id === id);) id = `${engine}-${slug(name) || "compte"}-${++n}`;
     const account = { id, label: name, engine, dir: path.join(root, id) };
@@ -118,6 +124,19 @@ function createAccounts({ dataDir, emit = () => {}, pty = null, findEngine = nul
     write({ ...data, accounts: data.accounts.concat(account) });
     emit("accounts:changed");
     return { id, label: name, engine, principal: false, connected: false, skipped };
+  }
+
+  // Renommer ne change que le nom affiché : id, dossier, conversations et mesures restent liés.
+  async function rename(id, label) {
+    const a = get(id);
+    if (!a) throw new Error(t("errors.accounts.notFound"));
+    if (a.principal) throw new Error(t("errors.accounts.mainNoRename"));
+    const name = cleanName(a.engine, label, id);
+    if (name === a.label) return view(a);
+    const data = read();
+    write({ ...data, accounts: data.accounts.map((x) => (x.id === id ? { ...x, label: name } : x)) });
+    emit("accounts:changed");
+    return view({ ...a, label: name });
   }
 
   function remove(id) {
@@ -198,7 +217,7 @@ function createAccounts({ dataDir, emit = () => {}, pty = null, findEngine = nul
   // dossiers de config de tous les comptes d'un assistant (null = Principal)
   const homes = (engine) => [null, ...read().accounts.filter((a) => a.engine === engine).map((a) => a.dir)];
 
-  return { homes, list, codexQuotas, claudeQuotas, claudeQuotaFile, add, remove, login, setProject, projectAccounts, resolve, valid, isLogin, write: write_, resize, close, get };
+  return { homes, list, codexQuotas, claudeQuotas, claudeQuotaFile, add, rename, remove, login, setProject, projectAccounts, resolve, valid, isLogin, write: write_, resize, close, get };
 }
 
 module.exports = { createAccounts, COPIED, principalId };

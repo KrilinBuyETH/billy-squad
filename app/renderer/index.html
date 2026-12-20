@@ -46,8 +46,11 @@
       <label><span data-i18n="header.role">Rôle</span> <select id="role"></select></label>
       <label><span data-i18n="header.engine">Assistant</span> <select id="engine"></select></label>
       <label id="account-wrap" hidden><span data-i18n="header.account">Compte</span> <select id="account"></select></label>
-      <button id="open" class="btn primary" data-i18n="header.open" aria-describedby="open-reason" disabled>＋ Ouvrir la fenêtre</button>
-      <span id="open-reason" class="reason" hidden></span>
+      <div class="open-group">
+        <div id="quota-total" class="quota-total" role="button" tabindex="0" hidden></div>
+        <button id="open" class="btn primary" data-i18n="header.open" aria-describedby="open-reason" disabled>＋ Ouvrir la fenêtre</button>
+        <span id="open-reason" class="reason" hidden></span>
+      </div>
     </div>
   </header>
 
