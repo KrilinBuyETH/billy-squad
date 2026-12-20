@@ -1,9 +1,8 @@
-// Le dépôt est défini une seule fois dans package.json (build.publish).
+// Le dépôt est défini dans main/repo.js (pas dans package.json : la clé build n'existe pas dans l'application installée).
 const semver = require("semver");
 const path = require("path");
-const { build } = require("../package.json");
 const { NAME } = require("./brand");
-const REPOSITORY = build.publish;
+const { REPOSITORY } = require("./repo");
 
 function updateMode({ isPackaged, platform, portable }) {
   if (!isPackaged) return "disabled";

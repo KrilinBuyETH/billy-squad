@@ -1,7 +1,7 @@
 {
   "name": "billy-squad",
   "productName": "Billy Squad",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Fais travailler Claude Code et Codex en équipe",
   "main": "main/main.js",
   "private": true,
@@ -103,7 +103,7 @@
           ]
         }
       ],
-      "signAndEditExecutable": false,
+      "signExecutable": false,
       "files": [
         "!node_modules/node-pty/prebuilds/darwin-*/**"
       ],
