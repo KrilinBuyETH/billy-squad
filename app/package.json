@@ -1,7 +1,7 @@
-﻿{
+{
   "name": "billy-squad",
   "productName": "Billy Squad",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Fais travailler Claude Code et Codex en Ã©quipe",
   "main": "main/main.js",
   "private": true,
