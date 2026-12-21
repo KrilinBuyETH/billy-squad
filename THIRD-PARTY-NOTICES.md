@@ -40,3 +40,11 @@ All listed license identifiers are recognized permissive licenses. No GPL, AGPL 
 | semver | 7.8.6 | ISC | node_modules/semver | Permissive |
 | tiny-typed-emitter | 2.1.0 | MIT | node_modules/tiny-typed-emitter | Permissive |
 | universalify | 2.0.1 | MIT | node_modules/universalify | Permissive |
+
+## Bundled binaries and downloaded models (not npm)
+
+| Component | Version | License | Where | Notes |
+| --- | --- | --- | --- | --- |
+| whisper.cpp (`whisper-cli.exe` + ggml DLLs) | release b5907 | MIT | `app/vendor/whisper/win-x64`, shipped in the Windows build as `resources/whisper` | Official ggml-org release `whisper-bin-x64.zip` (SHA256 `ecca07b2…582b`); license text in `LICENSE-whisper.cpp.txt` |
+| Whisper large-v3-turbo (`ggml-large-v3-turbo.bin`, fp16) | - | MIT (OpenAI Whisper) | Not shipped: downloaded only after the user confirms, from `huggingface.co/ggerganov/whisper.cpp` | SHA256 `1fc70f77…2bc69` checked after download |
+| whisper.cpp CUDA build (`whisper-cli.exe` + ggml/CUDA DLLs) | release b5907 | MIT (whisper.cpp) + NVIDIA CUDA Toolkit EULA (cudart, cublas, nvrtc DLLs; https://docs.nvidia.com/cuda/eula/) | Not shipped: optional download after the user confirms, from `github.com/ggml-org/whisper.cpp` (zip, 735,571,214 bytes) | SHA256 `34f872ce…6039` checked after download; only `whisper-cli.exe` and `.dll` files are extracted |

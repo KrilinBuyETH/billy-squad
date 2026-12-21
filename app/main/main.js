@@ -238,11 +238,13 @@ ipcMain.handle("tools:openNode", () => shell.openExternal("https://nodejs.org/")
 const dictation = require("./dictation").createDictation({
   dataDir: path.join(app.getPath("userData"), "dictation"),
   binDir: process.platform === "win32" ? (app.isPackaged ? path.join(process.resourcesPath, "whisper") : path.join(__dirname, "..", "vendor", "whisper", "win-x64")) : null,
+  onNotice: (n) => { if (n.kind === "cudaFallback") emit("dictation:notice", { text: t("dictation.cudaFallback", { reason: n.reason || "?" }) }); },
 });
+dictation.refresh().catch(() => {}); // détecte la carte NVIDIA (nvidia-smi) une fois au démarrage
 const fromWindow = (e) => !!win && !win.isDestroyed() && e.sender === win.webContents;
 const dictationError = (e) => { throw new Error(/^dictation\./.test(e.message) ? t(e.message) : t("dictation.errorRun")); };
 const mb = (n) => (n / 1048576).toFixed(0);
-ipcMain.handle("dictation:status", (e) => (fromWindow(e) ? dictation.status() : null));
+ipcMain.handle("dictation:status", async (e) => (fromWindow(e) ? await dictation.refresh() : null));
 ipcMain.handle("dictation:download", async (e) => {
   if (!fromWindow(e)) return null;
   const m = dictation.MODEL;
@@ -261,6 +263,27 @@ ipcMain.handle("dictation:remove", async (e) => {
   if (ask.response !== 0) return dictation.status();
   try { return dictation.remove(); } catch (err) { return dictationError(err); }
 });
+// Accélération NVIDIA (optionnelle) : même règle que le modèle, téléchargement SEULEMENT après le « oui » de cette fenêtre native
+ipcMain.handle("dictation:cudaDownload", async (e) => {
+  if (!fromWindow(e)) return null;
+  const s = await dictation.refresh();
+  if (s.cuda.block) return dictationError(new Error("dictation.errorCudaGpu"));
+  const c = dictation.CUDA;
+  const ask = await dialog.showMessageBox(win, {
+    type: "question", title: t("dictation.title"), message: t("dictation.cudaConfirm", { size: mb(c.size) }),
+    detail: t("dictation.cudaConfirmDetail", { gpu: s.cuda.gpu.name + " (pilote " + s.cuda.gpu.driver + ")", file: c.file, mb: mb(c.size), origin: c.origin, license: c.license, sha: c.sha256, dir: s.cuda.info.dir }),
+    buttons: [t("dictation.download"), t("pause.cancel")], defaultId: 1, cancelId: 1, noLink: true,
+  });
+  if (ask.response !== 0) return { cancelled: true, status: dictation.status() };
+  try { return { status: await dictation.downloadCuda((p) => emit("dictation:cudaProgress", p)) }; } catch (err) { if (err.message === "dictation.cancelled") return { cancelled: true, status: dictation.status() }; return dictationError(err); }
+});
+ipcMain.handle("dictation:cudaRemove", async (e) => {
+  if (!fromWindow(e)) return null;
+  const ask = await dialog.showMessageBox(win, { type: "question", title: t("dictation.title"), message: t("dictation.cudaConfirmRemove"), buttons: [t("dictation.remove"), t("pause.cancel")], defaultId: 1, cancelId: 1, noLink: true });
+  if (ask.response !== 0) return dictation.status();
+  try { return dictation.removeCuda(); } catch (err) { return dictationError(err); }
+});
+ipcMain.handle("dictation:forceCpu", (e, on) => (fromWindow(e) ? dictation.setForceCpu(!!on) : null));
 ipcMain.handle("dictation:transcribe", async (e, audio, language) => {
   if (!fromWindow(e)) return null;
   try { return await dictation.transcribe(Buffer.from(audio), { language: typeof language === "string" ? language : "auto" }); } catch (err) { return dictationError(err); }

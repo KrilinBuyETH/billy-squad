@@ -141,6 +141,52 @@
     };
   };
 
+  // --- Accélération NVIDIA (réglages) : visible seulement avec une carte NVIDIA ; téléchargement après le « oui » de la fenêtre native ---
+  const cudaEl = (id) => document.getElementById(id);
+  const cudaSay = (m) => { const el = cudaEl("dict-cuda-state"); if (el) el.textContent = m || ""; };
+  let cudaBusy = false;
+  function renderCuda(s) {
+    const row = cudaEl("dict-cuda-row");
+    if (!row || !s || !s.cuda) return;
+    const c = s.cuda;
+    row.hidden = !c.gpu && !c.installed; // visible seulement avec une carte NVIDIA détectée (ou un reste installé)
+    cudaEl("dict-cuda-install").textContent = t("dictation.cudaInstall", { mb: Math.round(c.info.size / 1048576) });
+    cudaEl("dict-cuda-remove").textContent = t("dictation.cudaRemove");
+    cudaEl("dict-cuda-cancel").textContent = t("dictation.cudaCancel");
+    cudaEl("dict-force-cpu-label").textContent = t("dictation.cudaForceCpu");
+    cudaEl("dict-cuda-install").hidden = c.installed || !!c.block || cudaBusy;
+    cudaEl("dict-cuda-remove").hidden = !c.installed || cudaBusy;
+    cudaEl("dict-cuda-cancel").hidden = !cudaBusy;
+    cudaEl("dict-force-cpu").checked = c.forceCpu;
+    cudaEl("dict-force-cpu").disabled = !c.installed;
+    if (cudaBusy) return;
+    if (c.block === "driver") cudaSay(t("dictation.cudaBlockDriver"));
+    else if (c.block === "vram") cudaSay(t("dictation.cudaBlockVram"));
+    else if (c.failed) cudaSay(t("dictation.cudaFailed", { reason: c.failed }));
+    else if (c.installed && c.forceCpu) cudaSay(t("dictation.cudaOff"));
+    else if (c.active) cudaSay(t("dictation.cudaActive", { gpu: c.gpu.name }));
+    else if (!c.installed) cudaSay(t("dictation.cudaAvailable", { gpu: c.gpu.name }));
+    else cudaSay("");
+  }
+  const refreshCuda = () => api.status().then(renderCuda).catch(() => {});
+  if (cudaEl("dict-cuda-row")) {
+    api.onCudaProgress((p) => cudaSay(p.unpacking ? t("dictation.cudaUnpacking") : p.verifying ? t("dictation.verifying") : t("dictation.cudaDownloading", { pct: Math.floor((p.done / p.total) * 100), mb: Math.floor(p.done / 1048576), total: Math.floor(p.total / 1048576) })));
+    api.onNotice((n) => { if (n && n.text) { document.querySelectorAll(".dict-note").forEach((el) => { el.textContent = n.text; }); cudaSay(n.text); } refreshCuda(); });
+    cudaEl("dict-cuda-install").onclick = async () => {
+      cudaBusy = true; cudaSay(t("dictation.waitingConsent")); cudaEl("dict-cuda-install").hidden = true; cudaEl("dict-cuda-cancel").hidden = false;
+      try { const r = await api.cudaDownload(); cudaBusy = false; if (r && !r.cancelled) cudaSay(t("dictation.cudaInstalled")); else { cudaBusy = false; } if (r && r.status) renderCuda(r.status); if (r && r.cancelled) cudaSay(""); }
+      catch (e) { cudaBusy = false; showError(e); cudaSay(""); }
+      cudaBusy = false; refreshCuda();
+    };
+    cudaEl("dict-cuda-cancel").onclick = () => api.cancel();
+    cudaEl("dict-cuda-remove").onclick = () => api.cudaRemove().then((s) => { if (s) { renderCuda(s); if (!s.cuda.installed) cudaSay(t("dictation.cudaRemoved")); } }).catch((e) => showError(e));
+    cudaEl("dict-force-cpu").onchange = (e) => api.forceCpu(e.target.checked).then(renderCuda).catch((err) => showError(err));
+    document.addEventListener("squad:lang", refreshCuda);
+    const open = document.getElementById("settings-btn");
+    if (open) open.addEventListener("click", refreshCuda);
+    refreshCuda();
+  }
+
   const remove = document.getElementById("dict-remove");
   if (remove) remove.onclick = () => api.remove().then((s) => { if (s) document.getElementById("dict-state").textContent = s.modelPresent ? "" : t("dictation.removed"); }).catch((e) => showError(e));
 })();
