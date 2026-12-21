@@ -307,14 +307,6 @@
         <button id="updates-check" type="button" class="btn" data-i18n="updates.check" disabled>Rechercher une mise à jour</button>
         <progress id="updates-progress" max="100" hidden></progress>
       </div>
-      <div class="settings-row"><button id="dict-remove" type="button" class="btn" data-i18n="dictation.removeModel">Supprimer le modèle de dictée</button> <span id="dict-state" class="muted small-text" role="status"></span></div>
-      <div class="settings-row" id="dict-cuda-row" hidden>
-        <button id="dict-cuda-install" type="button" class="btn">Accélérer avec la carte NVIDIA</button>
-        <button id="dict-cuda-remove" type="button" class="btn" hidden>Supprimer l'accélération NVIDIA</button>
-        <button id="dict-cuda-cancel" type="button" class="btn" hidden>Annuler le téléchargement</button>
-        <label class="settings-check"><input type="checkbox" id="dict-force-cpu"> <span id="dict-force-cpu-label">Forcer la version CPU (plus lente)</span></label>
-        <span id="dict-cuda-state" class="muted small-text" role="status"></span>
-      </div>
       <div class="settings-row"><button id="tools-open" type="button" class="btn" data-i18n="tools.check">Vérifier les outils</button></div>
       <div id="updates-status" class="muted small-text" role="status" aria-live="polite"></div>
       <fieldset class="settings-menu"><legend data-i18n="settings.menu">Barre du haut : entrées affichées</legend><div id="set-menu"></div></fieldset>
@@ -397,7 +389,6 @@
 
   <script src="i18n.js"></script>
   <script src="terminal-theme.js"></script>
-  <script src="dictation.js"></script>
   <script src="app.js"></script>
   <script src="usage.js"></script>
   <script src="roles.js"></script>

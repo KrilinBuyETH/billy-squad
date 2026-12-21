@@ -17,7 +17,6 @@ contextBridge.exposeInMainWorld("squad", {
   links: { list: call("links:list"), add: call("links:add"), update: call("links:update"), remove: call("links:remove") },
   brain: { scan: call("brain:scan"), read: call("brain:read"), open: call("brain:open") },
   engines: call("engines:list"),
-  dictation: { status: call("dictation:status"), download: call("dictation:download"), cancel: call("dictation:cancel"), remove: call("dictation:remove"), transcribe: call("dictation:transcribe"), onProgress: on("dictation:progress"), cudaDownload: call("dictation:cudaDownload"), cudaRemove: call("dictation:cudaRemove"), forceCpu: call("dictation:forceCpu"), onCudaProgress: on("dictation:cudaProgress"), onNotice: on("dictation:notice") },
   tools: { check: call("tools:check"), install: call("tools:install"), openNode: call("tools:openNode") },
   agents: { open: call("agents:open"), restart: call("agents:restart"), pause: call("agents:pause"), resume: call("agents:resume"), stop: call("agents:stop"), list: call("agents:list"), onChange: on("agents:changed"), onFocus: on("agents:focus") },
   accounts: {

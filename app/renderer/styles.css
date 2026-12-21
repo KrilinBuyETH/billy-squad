@@ -360,9 +360,3 @@ body.tools-open #connectors, body.tools-open #catalog, body.tools-open #services
 .quota-total-row.orange { color: #e8a13a; }
 .quota-total-row.red { color: #ff6b5e; font-weight: 600; }
 
-/* Dictée vocale : barre sous le terminal */
-.dict-bar { display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--panel); border-top: 1px solid var(--line); }
-.dict-field { flex: 1; min-width: 0; resize: none; max-height: 90px; padding: 4px 8px; font: inherit; color: var(--text, #f1e9df); background: #100e0b; border: 1px solid var(--line); border-radius: 6px; }
-.dict-field:focus { outline: none; border-color: var(--role); }
-.dict-mic.recording { background: #b3261e; color: #fff; }
-.dict-note { max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

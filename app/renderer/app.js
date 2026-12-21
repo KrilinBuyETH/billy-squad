@@ -178,7 +178,6 @@ function createTile(agent) {
 
   const body = el("div", "term");
   box.append(head, body);
-  if (window.attachDictation) window.attachDictation(box, agent.id);
   grid.append(box);
   box.addEventListener("focusin", () => setActiveTile(box));
   box.addEventListener("pointerdown", () => setActiveTile(box), true);
