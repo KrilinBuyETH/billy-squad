@@ -59,7 +59,7 @@ function createLessons(brainDir, { now = () => Date.now() } = {}) {
     if (fs.lstatSync(dir).isSymbolicLink() || fs.lstatSync(root).isSymbolicLink()) throw new Error("Dossier refusé (lien symbolique).");
     const project = word(args.project, 40);
     const head = ["#lecon", ...tags.map((x) => "#" + x)].join(" ");
-    const text = `# ${title}\nTags : ${head}   ·   ${project ? `Projet : ${project}   ·   ` : ""}Agent : @${me.name}\n\n**Problème :** ${problem}\n**Solution :** ${solution}\n`;
+    const text = `# ${title}\nTags : ${head}   ·   ${project ? `Projet : ${project}   ·   ` : ""}Agent : @${me.name}\n\n**Problème :** ${problem}\n**Solution :** ${solution}\n\nCerveau : [[00-Accueil]]\n`;
     try { fs.writeFileSync(target, text, { encoding: "utf8", flag: "wx" }); } // wx : jamais d'écrasement
     catch (e) {
       if (e.code === "EEXIST") throw new Error(`Une leçon « ${category}/${file}.md » existe déjà : choisis un autre titre (ou précise-le). Cherche avec search_lessons.`);
