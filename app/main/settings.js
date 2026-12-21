@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const { t } = require("./i18n");
+const { readJson, writeJson } = require("./json-store");
 
 const DEFAULT_LIMIT = 150000;
 const MODEL = /^[A-Za-z0-9._\[\]-]{1,60}$/;
@@ -52,11 +53,8 @@ function effortLevels(engine, model, cacheFile) {
 
 function createSettings(dataDir, cacheFile) {
   const file = path.join(dataDir, "settings.json");
-  const read = () => { try { return JSON.parse(fs.readFileSync(file, "utf8")) || {}; } catch (e) { return {}; } };
-  function write(all) {
-    fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(all, null, 2));
-  }
+  const read = () => readJson(file, {});
+  const write = (all) => writeJson(file, all);
   const limit = () => read().contextLimit || DEFAULT_LIMIT;
   function setLimit(n) {
     n = Math.round(Number(n));

@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld("squad", {
   messages: { onMessage: on("messages:new") },
   settings: { get: call("settings:get"), set: call("settings:set"), onChange: on("settings:changed") },
   updater: { check: call("updater:check"), status: call("updater:status"), onStatus: on("updater:changed") },
+  data: { notices: call("data:notices"), onNotice: on("data:notice") },
   i18n: { load: call("i18n:load") },
   usage: { get: call("usage:get"), getLimit: call("usage:getLimit"), setLimit: call("usage:setLimit") },
   models: { list: call("models:list"), set: call("models:set"), choices: call("models:choices") },

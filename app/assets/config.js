@@ -3,14 +3,18 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { readJson: readStore, writeJson } = require("../main/json-store");
 
 const oldFile = () => path.join(process.env.APPDATA || path.join(os.homedir(), ".config"), "Claude Squad", "config.json");
-const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")) || {}; } catch (e) { return {}; } };
+const valid = (v) => !!v && typeof v === "object" && !Array.isArray(v) && (v.assetSources === undefined || Array.isArray(v.assetSources));
+const readJson = (file) => readStore(file, {}, valid);
+// ancienne application : lecture simple, jamais de copie ni d'avis dans son dossier
+const readOld = () => { try { const v = JSON.parse(fs.readFileSync(oldFile(), "utf8")); return valid(v) ? v : {}; } catch (e) { return {}; } };
 const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 
 function createConfig(dataDir) {
   const file = path.join(dataDir, "assets.json");
-  const old = () => readJson(oldFile());
+  const old = readOld;
   const oldSources = () => (old().assetSources || []).filter((s) => s && s.id && s.path);
   function load() {
     const own = readJson(file);
@@ -22,9 +26,8 @@ function createConfig(dataDir) {
     };
   }
   function save(cfg) {
-    fs.mkdirSync(dataDir, { recursive: true });
     const assetSources = (cfg.assetSources || []).filter((s) => !s.inherited);
-    fs.writeFileSync(file, JSON.stringify({ ...readJson(file), assetSources }, null, 2));
+    writeJson(file, { ...readJson(file), assetSources });
   }
   return { load, save, inherited: (id) => oldSources().some((s) => s.id === id) };
 }

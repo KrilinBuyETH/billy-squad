@@ -690,5 +690,7 @@
   "errors.accounts.mainNoRename": "The Main account cannot be renamed.",
   "accounts.rename": "Rename",
   "accounts.renamed": "Account renamed.",
-  "accounts.renameField": "New account name"
+  "accounts.renameField": "New account name",
+  "dataNotice.kept": "File {file} is unreadable, a copy was kept in {copy}",
+  "dataNotice.notKept": "File {file} is unreadable. The copy failed: the file will not be replaced until a copy succeeds."
 }

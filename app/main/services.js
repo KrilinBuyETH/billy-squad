@@ -29,6 +29,7 @@ const LOCAL = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 const { norm: projectKey } = require("./keys");
 const { t } = require("./i18n");
+const { readJson, writeJson } = require("./json-store");
 
 function checkBase(text) {
   let url;
@@ -64,11 +65,8 @@ function hide(text, key) {
 // confirm({ agent, service, method, url, body }) → Promise<boolean>
 function createServices({ dataDir, cipher, confirm }) {
   const file = path.join(dataDir, "services.json");
-  const read = () => { try { const all = JSON.parse(fs.readFileSync(file, "utf8")); return Array.isArray(all) ? all : []; } catch (e) { return []; } };
-  const write = (all) => {
-    fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(all, null, 2), { mode: 0o600 });
-  };
+  const read = () => readJson(file, [], Array.isArray);
+  const write = (all) => writeJson(file, all, { mode: 0o600 });
   const get = (all, id) => {
     const s = all.find((x) => x.id === id);
     if (!s) throw new Error(t("errors.services.unknown"));

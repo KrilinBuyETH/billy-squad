@@ -1,11 +1,11 @@
 // Les 11 métiers ajoutés, les rôles créés par le joueur, et la recherche d'un rôle par son nom.
-const fs = require("fs");
 const path = require("path");
 const { ROLES } = require("./roles");
 const { CATALOG } = require("./connectors");
 const { MODEL } = require("./settings");
 const oldProjects = require("./old-projects");
 const { t } = require("./i18n");
+const { readJson, writeJson } = require("./json-store");
 
 // serveurs que Claude hérite de la configuration du PC : retirés aux métiers qui n'en ont pas besoin
 const INHERITED = ["unreal-mcp", "roblox-studio", "blender"];
@@ -182,11 +182,8 @@ const slug = (text) => String(text || "").normalize("NFD").replace(/[\u0300-\u03
 
 function createRoleCatalog(dataDir) {
   const file = dataDir && path.join(dataDir, "roles.json");
-  const read = () => { try { const all = JSON.parse(fs.readFileSync(file, "utf8")); return Array.isArray(all) ? all : []; } catch (e) { return []; } };
-  function write(all) {
-    fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(all, null, 2));
-  }
+  const read = () => readJson(file, [], Array.isArray);
+  const write = (all) => writeJson(file, all);
   const reserved = new Set(["squad", "joueur", ...ROLES.map((r) => r.id), ...EXTRA.map((r) => r.id)]);
 
   const custom = (r) => {

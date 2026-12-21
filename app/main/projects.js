@@ -4,20 +4,15 @@ const path = require("path");
 const crypto = require("crypto");
 const { isKey, norm } = require("./keys");
 const { t } = require("./i18n");
+const { readJson, writeJson } = require("./json-store");
 
 function createProjects(dataDir) {
   const file = path.join(dataDir, "projects.json");
   const same = (a, b) => norm(a) === norm(b);
 
   // relu à chaque fois : une autre fenêtre de l'application peut l'avoir modifié
-  function read() {
-    try { const all = JSON.parse(fs.readFileSync(file, "utf8")); return Array.isArray(all) ? all : []; } catch (e) { return []; }
-  }
-  function write(all) {
-    fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(file + ".tmp", JSON.stringify(all, null, 2));
-    fs.renameSync(file + ".tmp", file); // jamais de fichier à moitié écrit
-  }
+  const read = () => readJson(file, [], Array.isArray);
+  const write = (all) => writeJson(file, all);
   function change(dir, edit) {
     const all = read();
     let p = all.find((x) => same(x.dir, dir));
@@ -50,16 +45,13 @@ function createProjects(dataDir) {
 
   // Nom affiché (alias) : seulement l'affichage. Le dossier, les clés et les données ne changent pas.
   const aliasFile = path.join(dataDir, "project-aliases.json");
-  const readAliases = () => {
-    try { const v = JSON.parse(fs.readFileSync(aliasFile, "utf8")); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; }
-  };
+  const readAliases = () => readJson(aliasFile, {});
   const alias = (dir) => readAliases()[norm(dir)] || "";
   function rename(dir, value) {
     const clean = String(value || "").replace(/[\x00-\x1f]/g, " ").trim().slice(0, 60);
     const all = readAliases();
     if (clean) all[norm(dir)] = clean; else delete all[norm(dir)];
-    fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(aliasFile, JSON.stringify(all, null, 2));
+    writeJson(aliasFile, all);
     return clean;
   }
   const displayName = (dir) => alias(dir) || ((read().find((x) => same(x.dir, dir)) || {}).name) || path.basename(dir) || dir;

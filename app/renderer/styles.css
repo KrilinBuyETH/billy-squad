@@ -298,6 +298,7 @@ select.account { max-width: 130px; background: var(--panel); color: var(--text);
 .guide-engine { margin: 2px 0; }
 #guide-chief { position: absolute; top: 8px; right: 8px; z-index: var(--z-bar); max-width: 380px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #guide-chief .guide-prompt { flex-basis: 100%; margin: 0; }
+#data-notice-text { white-space: pre-line; overflow-wrap: anywhere; }
 #error-actions { margin-inline-start: auto; }
 #error-details { flex-basis: 100%; }
 #error-detail { white-space: pre-wrap; margin: 4px 0 0; font-size: 12px; }

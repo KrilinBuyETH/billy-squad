@@ -19,9 +19,13 @@ const { createServices } = require("./services");
 const { safeDirs } = require("./library");
 const { createSettings } = require("./settings");
 const i18n = require("./i18n");
+const { readJson, writeJson, notices, onDamaged } = require("./json-store");
 
 let win = null;
 const emit = (channel, ...args) => { if (win && !win.isDestroyed()) win.webContents.send(channel, ...args); };
+// fichiers de données illisibles : avis à l'interface (ceux d'avant l'ouverture de la fenêtre sont lus par data:notices)
+onDamaged((notice) => emit("data:notice", notice));
+ipcMain.handle("data:notices", () => notices());
 const settings = createSettings(app.getPath("userData"));
 const t = i18n.init(() => settings.prefs(), () => app.getLocale()); // textes visibles du main, à passer aux modules
 const { createUpdater, updateMode, windowsPortable } = require("./updater");
@@ -139,11 +143,8 @@ ipcMain.handle("catalog:budget", (_e, dir, role) => catalog.budget(dir, role));
 ipcMain.handle("catalog:remove", (_e, kind, id) => catalog.remove(kind, id));
 
 const configFile = () => path.join(app.getPath("userData"), "config.json");
-function readConfig() { try { return JSON.parse(fs.readFileSync(configFile(), "utf8")); } catch (e) { return {}; } }
-function writeConfig(cfg) {
-  fs.mkdirSync(path.dirname(configFile()), { recursive: true });
-  fs.writeFileSync(configFile(), JSON.stringify(cfg, null, 2));
-}
+const readConfig = () => readJson(configFile(), {});
+const writeConfig = (cfg) => writeJson(configFile(), cfg);
 
 ipcMain.handle("project:current", () => {
   const p = readConfig().project;

@@ -8,12 +8,16 @@ const crypto = require("crypto");
 const { execFile } = require("child_process");
 const { norm } = require("./keys");
 const { t } = require("./i18n");
+const { readJson, writeJson } = require("./json-store");
 const { readCodexAccountLimits } = require("./usage");
 const { readClaudeAccountLimits } = require("./claude-statusline");
 
 const ENGINES = ["claude", "codex"];
 const principalId = (engine) => "principal-" + engine;
 const STATUS_TTL = 10000;
+const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+// forme attendue de accounts.json (une clé absente est permise)
+const validData = (j) => isObject(j) && (j.accounts === undefined || Array.isArray(j.accounts)) && (j.projects === undefined || isObject(j.projects));
 
 // Copié du settings.json du compte Principal : liste blanche seulement (env, apiKeyHelper et le reste ne passent jamais).
 const COPIED = ["permissions", "model", "hooks"];
@@ -48,16 +52,10 @@ function createAccounts({ dataDir, emit = () => {}, pty = null, findEngine = nul
   const logins = new Map();      // termId -> pty
 
   const read = () => {
-    try {
-      const j = JSON.parse(fs.readFileSync(file, "utf8"));
-      return { accounts: Array.isArray(j.accounts) ? j.accounts : [], projects: j.projects && typeof j.projects === "object" ? j.projects : {} };
-    } catch (e) { return { accounts: [], projects: {} }; }
+    const j = readJson(file, {}, validData);
+    return { accounts: j.accounts || [], projects: j.projects || {} };
   };
-  const write = (data) => {
-    fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(file + ".tmp", JSON.stringify(data, null, 2));
-    fs.renameSync(file + ".tmp", file);
-  };
+  const write = (data) => writeJson(file, data);
 
   const principal = (engine) => ({ id: principalId(engine), label: "Principal", engine, principal: true, dir: null });
   const all = () => [...ENGINES.map(principal), ...read().accounts.map((a) => ({ ...a, principal: false }))];
@@ -118,7 +116,9 @@ function createAccounts({ dataDir, emit = () => {}, pty = null, findEngine = nul
     const name = cleanName(engine, label, null);
     const data = read();
     let id = `${engine}-${slug(name) || "compte"}`;
-    for (let n = 1; all().some((a) => a.id === id);) id = `${engine}-${slug(name) || "compte"}-${++n}`;
+    // dossier déjà là sans être dans la liste (accounts.json abîmé) : jamais réutilisé ni écrasé
+    const taken = (x) => all().some((a) => a.id === x) || fs.existsSync(path.join(root, x));
+    for (let n = 1; taken(id);) id = `${engine}-${slug(name) || "compte"}-${++n}`;
     const account = { id, label: name, engine, dir: path.join(root, id) };
     const skipped = seed(account);
     write({ ...data, accounts: data.accounts.concat(account) });

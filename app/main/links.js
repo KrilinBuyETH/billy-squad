@@ -6,6 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { t } = require("./i18n");
+const { readJson, writeJson } = require("./json-store");
 
 const FILE = "links.json";
 const BLOCK_MAX = 1000;   // caractères du bloc donné aux consignes
@@ -49,13 +50,8 @@ function createLinks(dataDir, candidates = () => []) {
     write(all);
     fs.writeFileSync(marker, new Date().toISOString());
   };
-  const read = () => {
-    try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return Array.isArray(v) ? v : []; } catch (e) { return []; }
-  };
-  const write = (list) => {
-    fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(list, null, 2));
-  };
+  const read = () => readJson(file, [], Array.isArray);
+  const write = (list) => writeJson(file, list);
 
   function list() { seed(); return read(); }
 

@@ -5,25 +5,21 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const zip = require("./zip");
+const { readJson, writeJson } = require("../main/json-store");
 const BUILTIN = require("./sources.json");
 
 const TEXT = new Set([".md", ".mdx", ".txt", ".json", ".yaml", ".yml", ".csv", ".toml", ".xml"]);
 
 const root = (dataDir) => path.join(dataDir, "skills");
-const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { return fallback; } };
-function writeJson(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(value, null, 2));
-}
 const catalogFile = (dataDir) => path.join(root(dataDir), "catalog.json");
 const activeFile = (dataDir) => path.join(root(dataDir), "activation.json");
 // « caveman » n'est plus un skill : la règle de parole est dans les consignes de base, non désactivable.
 const REMOVED = new Set(["caveman"]);
-const list = (dataDir) => readJson(catalogFile(dataDir), []).filter((k) => !REMOVED.has(k.source));
+const list = (dataDir) => readJson(catalogFile(dataDir), [], Array.isArray).filter((k) => !REMOVED.has(k.source));
 const { norm: projectKey } = require("../main/keys");
 
 const customFile = (dataDir) => path.join(root(dataDir), "sources-custom.json");
-const allSources = (dataDir) => BUILTIN.concat(readJson(customFile(dataDir), []));
+const allSources = (dataDir) => BUILTIN.concat(readJson(customFile(dataDir), [], Array.isArray));
 
 function sources(dataDir) {
   const SOURCES = allSources(dataDir);
@@ -148,7 +144,7 @@ function folderEntries(folder) {
 
 // Ajoute une source perso : dépôt GitHub (commit figé, résolu si absent) ou dossier du PC.
 async function addSource(dataDir, input = {}) {
-  const custom = readJson(customFile(dataDir), []);
+  const custom = readJson(customFile(dataDir), [], Array.isArray);
   if (input.folder) {
     const folder = path.resolve(String(input.folder));
     if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw new Error("Dossier introuvable.");
@@ -211,7 +207,7 @@ function approve(dataDir, id, yes) {
 // Supprime un skill d une source perso (le dernier emporte la source). Les sources fournies ne se suppriment pas.
 function remove(dataDir, id) {
   const skill = get(dataDir, id);
-  const custom = readJson(customFile(dataDir), []);
+  const custom = readJson(customFile(dataDir), [], Array.isArray);
   if (!custom.some((c) => c.id === skill.source)) throw new Error("Skill fourni avec l application : désactive-le.");
   fs.rmSync(folder(dataDir, skill), { recursive: true, force: true });
   const left = list(dataDir).filter((k) => k.id !== id);

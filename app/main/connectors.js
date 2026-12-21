@@ -1,6 +1,5 @@
 // Connecteurs (serveurs MCP) activés par projet, donnés aux agents au lancement : rien n'est écrit dans le projet.
 // Seuls les connecteurs sans clé sont proposés ici.
-const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
@@ -25,7 +24,12 @@ const SECRET = /(api[-_]?key|token|secret|passw|bearer|authorization)|\b(sk|ghp|
 const UNSAFE = /[&|<>^%"`\r\n\x00]/; // lancé via cmd /c sous Windows : aucun caractère spécial
 const hashOf = (c) => crypto.createHash("sha256").update(JSON.stringify([c.cmd, c.args])).digest("hex");
 
-const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { return {}; } };
+const store = require("./json-store");
+const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const idLists = (v) => isObject(v) && Object.values(v).every(Array.isArray); // { clé: [ids] }
+const readJson = (file) => store.readJson(file, {}, idLists); // connectors.json : { projet: [ids] }
+const readGrants = (file) => store.readJson(file, {}, (v) => isObject(v) && Object.values(v).every(idLists)); // { projet: { rôle: [ids] } }
+const readList = (file) => store.readJson(file, [], Array.isArray);
 const { norm: projectKey } = require("./keys");
 const { t, tOr } = require("./i18n");
 
@@ -33,19 +37,18 @@ function createConnectors(dataDir) {
   const file = path.join(dataDir, "connectors.json");
   const customFile = path.join(dataDir, "connectors-custom.json");
   const grantFile = path.join(dataDir, "connector-grants.json");
-  const write = (f, v) => { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(f, JSON.stringify(v, null, 2)); };
+  const write = store.writeJson;
   const activeIds = (dir) => (dir ? readJson(file)[projectKey(dir)] : null) || []; // aucun projet choisi : rien d activé
 
   // MCP perso (+ propositions de sources) ; approuvé seulement si la commande n a pas changé depuis le clic du joueur
   const custom = () => {
-    const saved = readJson(customFile);
-    const mine = Array.isArray(saved) ? saved : [];
+    const mine = readList(customFile);
     const all = mine.concat(SEED.filter((s) => !mine.some((m) => m.id === s.id)).map((s) => ({ ...s, seed: true })));
     return all.map((c) => ({ ...c, approved: !!c.approvedHash && c.approvedHash === hashOf(c) }));
   };
   // connecteurs du catalogue retirés par le joueur (restaurables)
   const removedFile = path.join(dataDir, "connectors-removed.json");
-  const removedIds = () => { const r = readJson(removedFile); return Array.isArray(r) ? r : []; };
+  const removedIds = () => store.readJson(removedFile, [], (v) => Array.isArray(v) && v.every((id) => typeof id === "string"));
   const all = () => CATALOG.filter((c) => !removedIds().includes(c.id)).map((c) => ({ ...c, builtin: true, approved: true })).concat(custom());
   const removed = () => CATALOG.filter((c) => removedIds().includes(c.id)).map((c) => ({ id: c.id, label: c.label, desc: c.desc }));
   function restore(id) { write(removedFile, removedIds().filter((x) => x !== id)); }
@@ -61,14 +64,13 @@ function createConnectors(dataDir) {
     const id = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "mcp";
     if (all().some((c) => c.id === id || "sq_" + c.id === id)) throw new Error(t("errors.connectors.nameTaken"));
     const entry = { id, label, desc: String(input.desc || "").trim().slice(0, 200), cmd, args, approvedHash: "" };
-    const saved = readJson(customFile);
-    write(customFile, (Array.isArray(saved) ? saved : []).concat(entry));
+    write(customFile, readList(customFile).concat(entry));
     return all().find((c) => c.id === id);
   }
 
   // Approbation = clic du joueur sur la commande exacte. Toute modification de la commande l annule.
   function approve(id, yes) {
-    const mine = Array.isArray(readJson(customFile)) ? readJson(customFile) : [];
+    const mine = readList(customFile);
     let entry = mine.find((m) => m.id === id);
     if (!entry) {
       const seed = SEED.find((s) => s.id === id);
@@ -85,17 +87,16 @@ function createConnectors(dataDir) {
   function remove(id) {
     if (CATALOG.some((c) => c.id === id)) { if (!removedIds().includes(id)) write(removedFile, removedIds().concat(id)); }
     else {
-    const saved = readJson(customFile);
-    write(customFile, (Array.isArray(saved) ? saved : []).filter((m) => m.id !== id));
+    write(customFile, readList(customFile).filter((m) => m.id !== id));
     }
     const a = readJson(file); for (const k of Object.keys(a)) a[k] = a[k].filter((x) => x !== id); write(file, a);
-    const g = readJson(grantFile); for (const p of Object.values(g)) for (const r of Object.keys(p)) p[r] = p[r].filter((x) => x !== id); write(grantFile, g);
+    const g = readGrants(grantFile); for (const p of Object.values(g)) for (const r of Object.keys(p)) p[r] = p[r].filter((x) => x !== id); write(grantFile, g);
   }
 
-  const grants = (dir, role) => (dir ? (((readJson(grantFile)[projectKey(dir)]) || {})[role]) : null) || [];
+  const grants = (dir, role) => (dir ? (((readGrants(grantFile)[projectKey(dir)]) || {})[role]) : null) || [];
   function grant(dir, role, id, on) {
     if (!dir) throw new Error(t("errors.connectors.noFolder"));
-    const g = readJson(grantFile);
+    const g = readGrants(grantFile);
     const p = g[projectKey(dir)] || (g[projectKey(dir)] = {});
     const set = new Set(p[role] || []);
     if (on) set.add(id); else set.delete(id);

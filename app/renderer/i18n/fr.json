@@ -690,5 +690,7 @@
   "errors.accounts.mainNoRename": "Le compte Principal ne peut pas être renommé.",
   "accounts.rename": "Renommer",
   "accounts.renamed": "Compte renommé.",
-  "accounts.renameField": "Nouveau nom du compte"
+  "accounts.renameField": "Nouveau nom du compte",
+  "dataNotice.kept": "Fichier {file} illisible, copie gardée dans {copy}",
+  "dataNotice.notKept": "Fichier {file} illisible. La copie a échoué : il ne sera pas remplacé tant qu'elle échoue."
 }
