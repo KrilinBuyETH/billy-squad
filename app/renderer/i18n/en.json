@@ -744,6 +744,7 @@
   "dictation.cudaInstalled": "NVIDIA acceleration installed.",
   "dictation.cudaRemoved": "NVIDIA acceleration deleted.",
   "dictation.cudaBlockDriver": "NVIDIA card detected, but the driver is too old (551 or newer required).",
+  "dictation.otherGpu": "{gpu} card detected: no acceleration available for this card, CPU version used.",
   "dictation.cudaBlockVram": "NVIDIA card detected, but not enough video memory (4 GB minimum).",
   "dictation.errorDisk": "Not enough free disk space.",
   "dictation.errorCudaGpu": "No compatible NVIDIA card found (driver 551 or newer, 4 GB video memory minimum)."

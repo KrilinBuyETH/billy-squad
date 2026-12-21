@@ -149,18 +149,20 @@
     const row = cudaEl("dict-cuda-row");
     if (!row || !s || !s.cuda) return;
     const c = s.cuda;
-    row.hidden = !c.gpu && !c.installed; // visible seulement avec une carte NVIDIA détectée (ou un reste installé)
+    const og = s.otherGpu;
+    row.hidden = !c.gpu && !c.installed && !og; // visible seulement avec une carte NVIDIA détectée (ou un reste installé)
     cudaEl("dict-cuda-install").textContent = t("dictation.cudaInstall", { mb: Math.round(c.info.size / 1048576) });
     cudaEl("dict-cuda-remove").textContent = t("dictation.cudaRemove");
     cudaEl("dict-cuda-cancel").textContent = t("dictation.cudaCancel");
     cudaEl("dict-force-cpu-label").textContent = t("dictation.cudaForceCpu");
-    cudaEl("dict-cuda-install").hidden = c.installed || !!c.block || cudaBusy;
+    cudaEl("dict-cuda-install").hidden = c.installed || !!c.block || cudaBusy || !c.gpu;
     cudaEl("dict-cuda-remove").hidden = !c.installed || cudaBusy;
     cudaEl("dict-cuda-cancel").hidden = !cudaBusy;
     cudaEl("dict-force-cpu").checked = c.forceCpu;
     cudaEl("dict-force-cpu").disabled = !c.installed;
     if (cudaBusy) return;
-    if (c.block === "driver") cudaSay(t("dictation.cudaBlockDriver"));
+    if (og && !c.gpu && !c.installed) cudaSay(t("dictation.otherGpu", { gpu: og.name }));
+    else if (c.block === "driver") cudaSay(t("dictation.cudaBlockDriver"));
     else if (c.block === "vram") cudaSay(t("dictation.cudaBlockVram"));
     else if (c.failed) cudaSay(t("dictation.cudaFailed", { reason: c.failed }));
     else if (c.installed && c.forceCpu) cudaSay(t("dictation.cudaOff"));

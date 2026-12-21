@@ -744,6 +744,7 @@
   "dictation.cudaInstalled": "Accélération NVIDIA installée.",
   "dictation.cudaRemoved": "Accélération NVIDIA supprimée.",
   "dictation.cudaBlockDriver": "Carte NVIDIA détectée, mais le pilote est trop ancien (551 ou plus requis).",
+  "dictation.otherGpu": "Carte {gpu} détectée : pas d'accélération disponible pour cette carte, version processeur utilisée.",
   "dictation.cudaBlockVram": "Carte NVIDIA détectée, mais pas assez de mémoire vidéo (4 Go minimum).",
   "dictation.errorDisk": "Pas assez d'espace disque libre.",
   "dictation.errorCudaGpu": "Carte NVIDIA compatible introuvable (pilote 551 ou plus, 4 Go de mémoire vidéo minimum)."

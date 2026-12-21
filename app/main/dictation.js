@@ -132,6 +132,27 @@ function defaultDetectGpu(platform = process.platform) {
   });
 }
 
+// Autres cartes (AMD / Intel) : seulement pour informer. Aucune accélération n'existe pour elles : la version CPU est utilisée.
+function classifyOtherGpu(names) {
+  for (const raw of names || []) {
+    const name = String(raw || "").trim();
+    if (/\b(AMD|ATI|Radeon)\b/i.test(name)) return { name, vendor: "amd" };
+    if (/\bIntel\b/i.test(name)) return { name, vendor: "intel" };
+  }
+  return null;
+}
+function defaultDetectOtherGpu(platform = process.platform) {
+  if (platform !== "win32") return Promise.resolve([]);
+  const root = process.env.SystemRoot || "C:\\Windows";
+  const ps = path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  if (!fs.existsSync(ps)) return Promise.resolve([]);
+  return new Promise((resolve) => {
+    execFile(ps, ["-NoProfile", "-NonInteractive", "-Command", "(Get-CimInstance Win32_VideoController).Name"], { timeout: 8000, windowsHide: true }, (err, out) => {
+      resolve(err ? [] : String(out).split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+    });
+  });
+}
+
 function wavFromPcm16(pcm) {
   const header = Buffer.alloc(44);
   header.write("RIFF", 0); header.writeUInt32LE(36 + pcm.length, 4); header.write("WAVE", 8);
@@ -164,7 +185,7 @@ function sha256File(file) {
 }
 
 // dataDir : dossier où vivent le modèle et l'accélération NVIDIA. binDir : programme whisper.cpp CPU (null = non supporté).
-function createDictation({ dataDir, binDir, platform = process.platform, arch = process.arch, spawn = nodeSpawn, get = https.get, onSpawn = null, detectGpu = defaultDetectGpu, onNotice = () => {}, cuda: cu = CUDA }) {
+function createDictation({ dataDir, binDir, platform = process.platform, arch = process.arch, spawn = nodeSpawn, get = https.get, onSpawn = null, detectGpu = defaultDetectGpu, detectOtherGpu = defaultDetectOtherGpu, onNotice = () => {}, cuda: cu = CUDA }) {
   const modelPath = path.join(dataDir, MODEL.file);
   const partPath = modelPath + ".part";
   const cudaDir = path.join(dataDir, cu.dir);
@@ -200,6 +221,7 @@ function createDictation({ dataDir, binDir, platform = process.platform, arch = 
     if (!(gpu.vramMiB >= cu.minVramMiB)) return "vram";
     return null;
   }
+  let otherGpu = null; // carte AMD/Intel détectée sans carte NVIDIA : information seulement
   function cudaActive() {
     const st = readState();
     // un échec mémorisé ne vaut que pour le même pilote : un pilote mis à jour redonne sa chance au GPU
@@ -208,6 +230,8 @@ function createDictation({ dataDir, binDir, platform = process.platform, arch = 
   }
   async function refresh() {
     try { gpu = await detectGpu(platform); } catch (e) { gpu = null; }
+    otherGpu = null;
+    if (!gpu) { try { otherGpu = classifyOtherGpu(await detectOtherGpu(platform)); } catch (e) { otherGpu = null; } }
     return status();
   }
   function status() {
@@ -216,6 +240,7 @@ function createDictation({ dataDir, binDir, platform = process.platform, arch = 
     return {
       supported: supported(), modelPresent: modelPresent(), downloading: !!downloading, busy, engine: lastEngine,
       model: { file: MODEL.file, size: MODEL.size, sha256: MODEL.sha256, origin: MODEL.origin, license: MODEL.license, url: MODEL.url, dir: dataDir },
+      otherGpu, // { name, vendor } ou null : pas d'accélération pour cette carte, CPU utilisé
       cuda: {
         block: gpuBlock(), gpu, installed: cudaInstalled(), active: cudaActive(), forceCpu: st.forceCpu, failed: failed ? failed.reason : null,
         downloading: !!downloading && downloading.kind === "cuda",
@@ -418,4 +443,4 @@ function createDictation({ dataDir, binDir, platform = process.platform, arch = 
   return { status, refresh, download, downloadCuda, cancel, remove, removeCuda, setForceCpu, transcribe, MODEL, CUDA: cu };
 }
 
-module.exports = { createDictation, MODEL, CUDA, wavFromPcm16, cleanText, allowedHost, allowedCudaHost, listZip, pickZipEntries, unsafeZipName, MAX_SECONDS };
+module.exports = { classifyOtherGpu, createDictation, MODEL, CUDA, wavFromPcm16, cleanText, allowedHost, allowedCudaHost, listZip, pickZipEntries, unsafeZipName, MAX_SECONDS };
