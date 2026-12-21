@@ -234,6 +234,37 @@ ipcMain.handle("tools:install", async (_e, id) => {
   return tools.install(id);
 });
 ipcMain.handle("tools:openNode", () => shell.openExternal("https://nodejs.org/"));
+// Dictée vocale locale (whisper.cpp livré avec l'app ; modèle téléchargé seulement après un « oui » dans la fenêtre native ci-dessous)
+const dictation = require("./dictation").createDictation({
+  dataDir: path.join(app.getPath("userData"), "dictation"),
+  binDir: process.platform === "win32" ? (app.isPackaged ? path.join(process.resourcesPath, "whisper") : path.join(__dirname, "..", "vendor", "whisper", "win-x64")) : null,
+});
+const fromWindow = (e) => !!win && !win.isDestroyed() && e.sender === win.webContents;
+const dictationError = (e) => { throw new Error(/^dictation\./.test(e.message) ? t(e.message) : t("dictation.errorRun")); };
+const mb = (n) => (n / 1048576).toFixed(0);
+ipcMain.handle("dictation:status", (e) => (fromWindow(e) ? dictation.status() : null));
+ipcMain.handle("dictation:download", async (e) => {
+  if (!fromWindow(e)) return null;
+  const m = dictation.MODEL;
+  const ask = await dialog.showMessageBox(win, {
+    type: "question", title: t("dictation.title"), message: t("dictation.confirm", { size: (m.size / 1073741824).toFixed(1) }),
+    detail: t("dictation.confirmDetail", { file: m.file, mb: mb(m.size), origin: m.origin, license: m.license, sha: m.sha256, dir: dictation.status().model.dir }),
+    buttons: [t("dictation.download"), t("pause.cancel")], defaultId: 1, cancelId: 1, noLink: true,
+  });
+  if (ask.response !== 0) return { cancelled: true, status: dictation.status() };
+  try { return { status: await dictation.download((p) => emit("dictation:progress", p)) }; } catch (err) { if (err.message === "dictation.cancelled") return { cancelled: true, status: dictation.status() }; return dictationError(err); }
+});
+ipcMain.handle("dictation:cancel", (e) => { if (fromWindow(e)) dictation.cancel(); });
+ipcMain.handle("dictation:remove", async (e) => {
+  if (!fromWindow(e)) return null;
+  const ask = await dialog.showMessageBox(win, { type: "question", title: t("dictation.title"), message: t("dictation.confirmRemove"), buttons: [t("dictation.remove"), t("pause.cancel")], defaultId: 1, cancelId: 1, noLink: true });
+  if (ask.response !== 0) return dictation.status();
+  try { return dictation.remove(); } catch (err) { return dictationError(err); }
+});
+ipcMain.handle("dictation:transcribe", async (e, audio, language) => {
+  if (!fromWindow(e)) return null;
+  try { return await dictation.transcribe(Buffer.from(audio), { language: typeof language === "string" ? language : "auto" }); } catch (err) { return dictationError(err); }
+});
 ipcMain.handle("engines:list", () => ENGINES.map((e) => ({ ...e, installed: !!findEngine(e.id) })));
 ipcMain.handle("agents:open", (_e, opts) => agents.open(opts));
 ipcMain.handle("agents:list", () => agents.list());
@@ -296,6 +327,10 @@ function createWindow() {
   if (fs.existsSync(page)) win.loadFile(page);
   else win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent("<h2 style='color:#eee;font-family:sans-serif'>" + brand.NAME + " : l'interface n'est pas encore là.</h2>"));
   // la fenêtre ne quitte jamais notre page ; les liens web s'ouvrent dans le navigateur
+  // micro : autorisé seulement pour notre page, audio seul (pas de caméra) ; le reste garde le comportement par défaut
+  const mediaOk = (wc, types, url) => wc === win.webContents && /^file:/i.test(url || "") && (types || []).every((x) => x === "audio");
+  win.webContents.session.setPermissionRequestHandler((wc, permission, cb, details) => cb(permission === "media" ? mediaOk(wc, details.mediaTypes, details.requestingUrl) : true));
+  win.webContents.session.setPermissionCheckHandler((wc, permission, origin, details) => (permission === "media" ? !!wc && mediaOk(wc, details.mediaType ? [details.mediaType] : [], details.requestingUrl || origin) : true));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: "deny" }; });
   win.on("closed", () => { win = null; });

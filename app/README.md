@@ -51,6 +51,16 @@ squad.usage.get()  // Promise<[{ id, name, engine, input, output, cacheRead, tot
 xterm **tout de suite** après `await squad.agents.open(...)` (sans autre `await` entre les deux),
 sinon les premières lignes sont perdues.
 
+## Dictée vocale (locale)
+
+Barre sous chaque terminal : champ de texte, micro, Envoyer. Le texte dicté arrive dans le champ ; rien n'est envoyé à l'agent sans « Envoyer » (Ctrl+Entrée).
+- Moteur : whisper.cpp (`vendor/whisper/win-x64`, livré dans l'installeur Windows, empreintes dans `SHA256SUMS` vérifiées avant chaque première dictée). Mac : pas de programme livré, dictée indisponible (message affiché).
+- Modèle : Whisper large-v3-turbo fp16 (~1,6 Go), **jamais** dans l'installeur. Téléchargé seulement après un « oui » dans une fenêtre native (taille, origine, licence, SHA256, dossier), depuis huggingface.co uniquement, reprise possible, SHA256 vérifié (sinon fichier supprimé). Dossier : `<données>/dictation`.
+- Audio : 16 kHz mono capté dans l'interface, envoyé par IPC à `main/dictation.js`, passé à whisper-cli par l'entrée standard (jamais écrit sur disque). Max 2 minutes. Seul `download()` fait du réseau.
+- `squad.dictation.status() | download() | cancel() | remove() | transcribe(pcm16, langue) | onProgress(cb)`.
+- Micro : seule la page de l'app, audio seul, peut l'obtenir (`setPermissionRequestHandler`).
+- Tests : `node test/dictation.test.js` (voir l'en-tête du fichier).
+
 ## Projets et reprise
 
 ```js

@@ -83,7 +83,10 @@
         "!node_modules/node-pty/prebuilds/win32-*/**"
       ],
       "artifactName": "Billy-Squad-${version}-mac-${arch}.${ext}",
-      "icon": "build/icon.icns"
+      "icon": "build/icon.icns",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Billy Squad utilise le micro pour la dictée vocale (traitée sur ton Mac, rien n'est envoyé)."
+      }
     },
     "dmg": {
       "sign": false
@@ -108,7 +111,17 @@
         "!node_modules/node-pty/prebuilds/darwin-*/**"
       ],
       "artifactName": "Billy-Squad-${version}-win-${arch}.${ext}",
-      "icon": "build/icon.ico"
+      "icon": "build/icon.ico",
+      "extraResources": [
+        {
+          "from": "vendor/whisper/win-x64",
+          "to": "whisper",
+          "filter": [
+            "**/*",
+            "!README.txt"
+          ]
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
