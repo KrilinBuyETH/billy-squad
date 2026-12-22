@@ -7,8 +7,6 @@
 
   const panel = $("catalog");
   const kindName = (kind) => (kind === "mcp" ? t("catalog.mcp") : t("catalog.skill"));
-  let items = [];
-  let budget = null;
   $("catalog-btn").hidden = false;
 
   const safely = (action) => async () => {
@@ -16,26 +14,25 @@
     try { await action(); } catch (e) { showError(e); await refresh().catch(showError); }
   };
 
-  async function refresh() {
+  const refresh = projectPanel("catalog", async (dir) => {
     const role = $("catalog-role").value || undefined;
-    items = await api.list(projectDir || "", role);
-    budget = null;
-    if (projectDir && role && api.budget) { try { budget = await api.budget(projectDir, role); } catch { budget = null; } }
-    render();
-  }
+    const items = await api.list(dir || "", role);
+    let budget = null;
+    if (dir && role && api.budget) {
+      try { budget = await api.budget(dir, role); } catch { /* mesure facultative */ }
+    }
+    return { items, role, budget };
+  }, render);
 
-  function row(item) {
+  function row(item, dir, role, toggle) {
     const r = el("div", "skill");
     const check = el("input");
     check.type = "checkbox";
     check.checked = item.state === "on";
     check.setAttribute("aria-label", item.label);
-    check.disabled = !projectDir || item.state === "pending" || item.state === "missing";
+    check.disabled = !dir || item.state === "pending" || item.state === "missing";
     check.title = item.state === "pending" ? t("catalog.approvalRequired") : item.state === "missing" ? t("catalog.reviewRequired") : t("catalog.active");
-    check.onchange = safely(async () => {
-      items = await api.toggle(projectDir, $("catalog-role").value, item.kind, item.id, check.checked);
-      await refresh();
-    });
+    check.onchange = () => toggle(check, () => api.toggle(dir, role, item.kind, item.id, check.checked));
     const text = el("div", "skill-text");
     const title = el("div");
     title.append(el("b", "", item.label), el("span", "muted", " · " + kindName(item.kind) + (item.builtin ? t("catalog.builtin") : t("catalog.custom"))));
@@ -69,14 +66,12 @@
     return r;
   }
 
-  function render() {
+  function render({ items, role, budget }, dir, toggle) {
     const list = $("catalog-list");
-    list.textContent = "";
-    $("catalog-project").textContent = shown(projectDir) || t("catalog.noFolder");
     if (budget && budget.unlisted > 0) {
       list.append(el("div", "warn", t("catalog.budget", { unlisted: budget.unlisted, listed: budget.listed, active: budget.active })));
     }
-    for (const i of items) list.append(row(i));
+    for (const i of items) list.append(row(i, dir, role, toggle));
     if (!items.length) list.append(el("p", "muted", t("catalog.empty")));
   }
 
@@ -88,8 +83,6 @@
     panel.hidden = false;
     await refresh();
   });
-  // changement de langue : rafraîchit l'écran Catalogue ouvert (la fenêtre de choix se redessine à l'ouverture)
-  document.addEventListener("squad:lang", () => { if (!panel.hidden) refresh().catch(() => {}); });
   $("catalog-close").onclick = () => { panel.hidden = true; };
   $("catalog-role").onchange = safely(refresh);
 
@@ -126,14 +119,17 @@
   const box = $("picker-box");
   const defaults = ["chef", "dev", "dev2", "testeur"];
   let pickerDir = null;
+  let pickerRevision = 0;
+  const unchecked = new Set();
 
   async function drawItems() {
+    const revision = ++pickerRevision;
     const ids = [...$("picker-roles").querySelectorAll("input:checked")].map((i) => i.value);
     const box2 = $("picker-items");
-    const keep = new Set([...box2.querySelectorAll("input:not(:checked)")].map((i) => i.dataset.key));
     box2.textContent = "";
     if (!ids.length) return;
     const [presets, all] = await Promise.all([api.presets(ids), api.list(pickerDir)]);
+    if (revision !== pickerRevision) return;
     const wanted = new Set();
     for (const id of ids) {
       for (const s of presets[id]?.skills || []) wanted.add("skill:" + s);
@@ -145,7 +141,8 @@
       const lab = el("label");
       const c = el("input");
       c.type = "checkbox"; c.dataset.key = key; c.dataset.kind = it.kind; c.dataset.id = it.id;
-      c.checked = !keep.has(key) && it.state !== "pending" && it.state !== "missing";
+      c.onchange = () => c.checked ? unchecked.delete(key) : unchecked.add(key);
+      c.checked = !unchecked.has(key) && it.state !== "pending" && it.state !== "missing";
       c.disabled = it.state === "pending" || it.state === "missing";
       lab.append(c, " " + it.label + " (" + kindName(it.kind) + ")" + (c.disabled ? t("catalog.reviewSuffix") : ""));
       box2.append(lab, el("br"));
@@ -155,6 +152,7 @@
   window.openCatalogPicker = async (dir) => {
     if (!dir) return;
     pickerDir = dir;
+    unchecked.clear();
     const rbox = $("picker-roles");
     rbox.textContent = "";
     for (const r of roles) {
@@ -167,7 +165,7 @@
     }
     $("picker-note").textContent = "";
     await drawItems();
-    box.showModal();
+    if (dir === pickerDir && projectDir === dir && !box.open) box.showModal();
   };
   $("picker-skip").onclick = () => box.close();
   $("picker-form").onsubmit = (e) => {

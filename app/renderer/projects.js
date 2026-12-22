@@ -26,7 +26,13 @@
     const search = $("project-filter");
     search.hidden = live.length <= FILTER_MIN;
     const needle = search.hidden ? "" : filter.trim().toLowerCase();
-    for (const p of live.filter((x) => !needle || String(x.name || x.dir).toLowerCase().includes(needle))) {
+    const matches = live.filter((x) => !needle || String(x.name || x.dir).toLowerCase().includes(needle));
+    if (needle && !matches.length) {
+      const clear = el("button", "btn small", t("projects.clearSearch"));
+      clear.onclick = () => { filter = search.value = ""; render(); search.focus(); };
+      box.append(el("p", "muted", t("projects.noMatches")), clear);
+    }
+    for (const p of matches) {
       const open = Array.isArray(p.openAgents) ? p.openAgents.length : p.openAgents || 0;
       const mine = [...tiles.values()].filter((t) => key(t.dir) === key(p.dir));
       const paused = mine.filter((t) => t.state === "paused").length;

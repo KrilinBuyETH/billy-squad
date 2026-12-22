@@ -7,7 +7,14 @@
 
   const panel = $("connectors");
 
-  function render(list) {
+  const refresh = projectPanel("connectors", async dir => {
+    const list = await api.list(dir);
+    let gone = [];
+    try { gone = await api.removed(); } catch { /* historique facultatif */ }
+    return { list, gone };
+  }, render);
+
+  function render({ list, gone }, dir, toggle) {
     const box = $("connectors-list");
     box.textContent = "";
     for (const c of list) {
@@ -16,12 +23,8 @@
       check.type = "checkbox";
       check.checked = c.on;
       check.setAttribute("aria-label", c.label);
-      check.disabled = !projectDir;
-      check.onchange = async () => {
-        $("error").hidden = true;
-        try { await api.toggle(projectDir, c.id, check.checked); } catch (e) { showError(e); }
-        await refresh();
-      };
+      check.disabled = !dir;
+      check.onchange = () => toggle(check, () => api.toggle(dir, c.id, check.checked));
 
       const text = el("div", "skill-text");
       text.append(el("b", "", c.label), el("div", "muted", c.desc));
@@ -39,14 +42,13 @@
       row.append(check, text, link, del);
       box.append(row);
     }
+    renderRemoved(gone);
   }
 
-  async function renderRemoved() {
+  function renderRemoved(gone) {
     const box = $("connectors-removed");
     if (!box) return;
     box.textContent = "";
-    let gone = [];
-    try { gone = await api.removed(); } catch (e) { return; }
     if (!gone.length) return;
     box.append(el("div", "muted", t("connectors.removedTitle")));
     for (const c of gone) {
@@ -60,26 +62,10 @@
     }
   }
 
-  async function refresh() {
-    try { render(await api.list(projectDir)); } catch (e) { showError(e); }
-    await renderRemoved();
-  }
-
   $("connectors-btn").hidden = false;
   $("connectors-btn").onclick = async () => {
-    $("connectors-project").textContent = shown(projectDir) || t("connectors.noFolder");
     panel.hidden = false;
     await refresh();
   };
-  document.addEventListener("squad:lang", () => { if (!panel.hidden) { $("connectors-project").textContent = shown(projectDir) || t("connectors.noFolder"); refresh(); } });
-  // un projet créé ou choisi pendant que le panneau est ouvert : liste et titre suivent
-  let shownDir = projectDir;
-  document.addEventListener("squad:view", () => {
-    if (panel.hidden || projectDir === shownDir) return;
-    shownDir = projectDir;
-    $("connectors-project").textContent = shown(projectDir) || t("connectors.noFolder");
-    refresh();
-  });
-  $("connectors-btn").addEventListener("click", () => { shownDir = projectDir; });
   $("connectors-close").onclick = () => { panel.hidden = true; };
 })();

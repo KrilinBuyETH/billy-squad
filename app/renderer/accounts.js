@@ -180,8 +180,10 @@ if (typeof window !== "undefined") (() => {
           const progress = el("progress");
           progress.max = 100;
           progress.value = limit.percent;
+          const used = Math.round(limit.percent);
+          const percent = t("accounts.quotaUsage", { used, left: 100 - used });
           progress.setAttribute("aria-label", label);
-          const percent = Math.round(limit.percent).toLocaleString(currentLanguage()) + " %";
+          progress.setAttribute("aria-valuetext", percent);
           block.append(el("div", "account-quota-label", label + " · " + percent), progress);
           const reset = limit.resetsAt
             ? t("accounts.quotaReset", { date: new Date(limit.resetsAt).toLocaleString(currentLanguage(), { dateStyle: "short", timeStyle: "short" }) })
@@ -307,12 +309,20 @@ if (typeof window !== "undefined") (() => {
     $("login-title").textContent = t("accounts.loginName", { name: account.label });
     const { termId } = await api.login(account.id, { cols: 90, rows: 20 });
     loginIds.add(termId);
-    const term = new Terminal({ fontFamily: "Cascadia Mono, Consolas, Menlo, monospace", fontSize: 13, theme: { background: "#100e0b", foreground: "#f1e9df" } });
+    const term = new Terminal({ screenReaderMode: readerEnabled(), fontFamily: "Cascadia Mono, Consolas, Menlo, monospace", fontSize: 13, theme: { background: "#100e0b", foreground: "#f1e9df" } });
     const unbindTheme = bindTerminalTheme(term);
     const fit = new FitAddon.FitAddon();
     term.loadAddon(fit);
     box.showModal();
     term.open(host);
+    if (term.textarea) term.textarea.setAttribute("aria-keyshortcuts", "F6");
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.key !== "F6" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return true;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.type === "keydown") $("login-close").focus();
+      return false;
+    });
     fit.fit();
     window.squad.term.resize(termId, term.cols, term.rows);
     term.onData((d) => window.squad.term.write(termId, d));

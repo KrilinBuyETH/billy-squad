@@ -9,6 +9,7 @@ const { ENGINES, instructions, speechReminder, reminder } = require("./roles");
 const { createRoleCatalog, deniedTools } = require("./role-catalog");
 const { createBus } = require("./bus");
 const { hasDialog, createAttention } = require("./attention");
+const { composerText, inComposer } = require("./composer");
 const { clearDue, nudgeDue, taskDoneOk } = require("./clear");
 const { buildLaunch } = require("./launch");
 const { usageOf, nextConversation, newerCodex, findClaude, findCodex, findCodexById, threadIdOf, carryOver } = require("./usage");
@@ -21,6 +22,8 @@ const { t } = require("./i18n");
 const READY_DELAY = 2500;   // laisse l'écran se dessiner après la connexion
 const TYPING_PAUSE = 5000;  // n'interrompt pas le joueur en train d'écrire
 const ENTER_DELAY = 600;    // entre le collage et la touche Entrée
+const ENTER_CHECK = 1500;   // Codex : délai avant de regarder si le message est bien parti
+const ENTER_TRIES = 3;      // Codex : nombre maximal de touches Entrée pour un message
 
 const STUCK_NOTICE = 30000; // prévient l'expéditeur si son message attend trop
 const QUIET_BEFORE_CLEAR = 4000;      // l'écran ne bouge plus : l'agent a fini de répondre
@@ -284,7 +287,7 @@ function createAgents({ onAttention = () => {}, accounts = null, configDir, data
   function watchAttention() {
     let any = false;
     for (const a of agents.values()) {
-      const w = a.status === "ready" && !a.sending && hasDialog(screenText(a));
+      const w = a.status === "ready" && (!a.sending || a.holding) && hasDialog(screenText(a));
       const change = attention.update(a.id, w);
       if (!change) continue;
       any = true;
@@ -312,11 +315,69 @@ function createAgents({ onAttention = () => {}, accounts = null, configDir, data
     // retire les caractères de contrôle : un message ne doit pas pouvoir piloter le terminal
     const clean = m.text.replace(/\r\n?/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
     a.sending = true;
+    if (a.engine === "codex") return submitCodex(a, m, `[Message de @${m.from}] ${clean}`);
     a.pty.write(`\x1b[200~[Message de @${m.from}] ${clean}\x1b[201~`);
     setTimeout(() => {
       if (agents.get(a.id) === a && a.status === "ready") a.pty.write("\r");
       setTimeout(() => { a.sending = false; }, 1000);
     }, ENTER_DELAY);
+  }
+
+  // Codex ouvre un menu quand le curseur touche « @mot » ou « $mot » : Entrée y choisit une entrée au lieu
+  // d'envoyer. L'espace final ferme ce menu. Ensuite on vérifie à l'écran que le message est parti.
+  // Jamais d'Entrée sur une question ouverte ni sur le texte du joueur : on attend.
+  function submitCodex(a, m, text) {
+    let tries = 0, waited = false, spaced = false, enteredAt = 0, warned = false;
+    const pastedAt = Date.now();
+    a.pasted = m; // collé mais pas envoyé : rendu à la file si la fenêtre se ferme
+    a.pty.write(`\x1b[200~${text} \x1b[201~`);
+    const again = (ms) => { a.holding = true; setTimeout(step, ms); };
+    const done = () => { a.pasted = null; a.holding = false; a.sending = false; };
+    const warn = (why) => {
+      if (warned || m.from === "squad") return;
+      warned = true;
+      bus.notify(a.team, m.from, `Ton message est dans la saisie de @${a.name} mais pas envoyé : ${why}.`);
+    };
+    function step() {
+      if (agents.get(a.id) !== a || a.status !== "ready") return;
+      const now = Date.now(), screen = screenText(a);
+      const dialog = hasDialog(screen);
+      if (dialog || a.draft > 0 || now - a.typedAt < TYPING_PAUSE) {
+        waited = true;
+        if (now - pastedAt > STUCK_NOTICE) warn(dialog ? "une question attend une réponse dans sa fenêtre" : "le joueur écrit dans sa fenêtre");
+        return again(1000);
+      }
+      // après une attente, saisie introuvable à l'écran : on ne sait pas, donc pas d'Entrée
+      if (waited && !tries && composerText(screen) === null) {
+        if (now - pastedAt <= STUCK_NOTICE) return again(1000);
+        warn("sa saisie n'est pas lisible, le joueur doit vérifier");
+        return done();
+      }
+      // parti (par nous ou par le joueur), ou effacé par le joueur
+      if ((tries || waited) && !inComposer(screen, text)) return done();
+      // l'écran n'a pas bougé depuis la dernière Entrée : il est peut-être en retard, on ne retape pas
+      if (tries && a.outputAt <= enteredAt) {
+        if (now - enteredAt > STUCK_NOTICE) { a.pasted = m; warn("sa fenêtre ne répond pas"); }
+        return again(1000);
+      }
+      if (tries >= ENTER_TRIES) { a.pasted = m; warn("la touche Entrée reste sans effet"); return again(1000); }
+      // relance : un menu est peut-être ouvert sur le dernier mot, une espace le ferme, puis on revérifie l'écran
+      if ((tries || waited) && !spaced) { spaced = true; a.pty.write(" "); return again(ENTER_DELAY); }
+      spaced = false;
+      a.pasted = null;
+      a.holding = false;
+      tries++;
+      enteredAt = now;
+      a.pty.write("\r");
+      setTimeout(step, ENTER_CHECK);
+    }
+    setTimeout(step, ENTER_DELAY);
+  }
+  // Fenêtre fermée ou en pause avant l'envoi : le message retourne en tête de file.
+  function takeBack(a) {
+    if (a.pasted) a.peer.queue.unshift(a.pasted);
+    a.pasted = null;
+    a.sending = a.holding = false;
   }
 
   // previous : agent en pause qu'on rouvre (même case, même nom, même conversation)
@@ -436,6 +497,7 @@ function createAgents({ onAttention = () => {}, accounts = null, configDir, data
         } catch (e) {}
       }
       a.status = "exited";
+      takeBack(a);
       a.dispose();
       // un message pas encore affiché ne doit pas disparaître en silence
       for (const m of a.peer.queue.splice(0)) bus.notify(a.team, m.from, `@${a.name} s'est arrêté avant de recevoir ton message.`);
@@ -484,6 +546,7 @@ function createAgents({ onAttention = () => {}, accounts = null, configDir, data
     captureThread(a);
     if (forget && saved(a)) projects.remove(a.projectDir, a.name);
     agents.delete(id);
+    takeBack(a);
     attention.forget(id);
     bus.forgetTasks(a.team, a.name);
     if (a.status !== "exited" && a.status !== "paused") killTree(a.pty);
@@ -531,6 +594,7 @@ function createAgents({ onAttention = () => {}, accounts = null, configDir, data
     captureThread(a);
     const running = a.status !== "exited";
     a.status = "paused";
+    takeBack(a);
     a.peer.paused = true;
     if (running) killTree(a.pty);
     a.cleanup();

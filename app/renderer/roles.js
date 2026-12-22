@@ -350,6 +350,7 @@ if (typeof window !== "undefined") (() => {
     note("");
     closeForm();
     panel.hidden = false;
+    $("roles-title").focus();
     try { await refresh(); } catch (e) { showError(e); }
   };
   document.addEventListener("squad:lang", () => {
@@ -364,7 +365,17 @@ if (typeof window !== "undefined") (() => {
     }
     if (!panel.hidden) refresh().catch(() => {});
   });
-  $("roles-close").onclick = () => { panel.hidden = true; };
+  $("roles-close").onclick = () => {
+    panel.hidden = true;
+    const trigger = $("roles-btn");
+    (trigger.getClientRects().length ? trigger : $("settings-btn")).focus();
+  };
+  panel.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) {
+      event.preventDefault();
+      $("roles-close").click();
+    }
+  });
   $("role-new").hidden = !editor;
   $("role-new").onclick = () => startEdit(null).catch(showError);
   $("role-cancel").onclick = closeForm;

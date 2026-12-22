@@ -13,6 +13,7 @@
 
   const safely = (action) => async () => {
     $("error").hidden = true;
+    note("");
     try { await action(); } catch (e) { showError(e); }
   };
 
@@ -54,6 +55,7 @@
         if (editing === item.id) reset();
         note(t("links.deleted"));
         await draw();
+        if (!panel.hidden && document.activeElement === document.body) $("link-url").focus();
       });
       actions.append(edit, del);
       row.append(el("span"), text, actions);
@@ -77,6 +79,7 @@
   $("links-btn").hidden = false;
   $("links-btn").onclick = safely(async () => {
     panel.hidden = false;
+    $("links-title").focus();
     reset();
     note("");
     await draw();
@@ -85,5 +88,15 @@
     $("link-submit").textContent = editing ? t("links.save") : t("links.add");
     if (!panel.hidden) draw().catch(() => {});
   });
-  $("links-close").onclick = () => { panel.hidden = true; };
+  $("links-close").onclick = () => {
+    panel.hidden = true;
+    const trigger = $("ext-btn");
+    (trigger.getClientRects().length ? trigger : $("settings-btn")).focus();
+  };
+  panel.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) {
+      event.preventDefault();
+      $("links-close").click();
+    }
+  });
 })();

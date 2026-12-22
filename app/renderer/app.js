@@ -13,6 +13,36 @@ let opening = false;
 
 let langKey = "";
 let termFontSize = 13; // réglage « taille du texte » (Paramètres)
+// Un choix explicite prime sur la détection système. Conserver l'ancien réglage local.
+const readerSetting = $("set-reader");
+let detectedReader = false;
+const savedReader = localStorage.getItem("squad.screenReader");
+readerSetting.value = ["0", "1"].includes(savedReader) ? savedReader : "auto";
+function readerEnabled() {
+  return readerSetting.value === "auto" ? detectedReader : readerSetting.value === "1";
+}
+function updateReader() {
+  for (const tile of tiles.values()) tile.term.options.screenReaderMode = readerEnabled();
+}
+readerSetting.onchange = () => {
+  localStorage.setItem("squad.screenReader", readerSetting.value);
+  updateReader();
+};
+const accessibility = window.squad.accessibility;
+if (accessibility) {
+  let changed = false;
+  accessibility.onChange((enabled) => {
+    changed = true;
+    detectedReader = enabled;
+    updateReader();
+  });
+  accessibility.get().then((enabled) => {
+    if (changed) return;
+    detectedReader = enabled;
+    updateReader();
+  }).catch(showError);
+}
+
 const statusText = (s) => (["starting", "ready", "paused", "exited"].includes(s) ? t("status." + s) : s);
 
 // Erreur affichée : message d'abord, puis une action qui résout le problème et les détails techniques (volet fermé).
@@ -101,7 +131,7 @@ function layout() {
     if (!t.el.hidden) n++;
   }
   grid.style.setProperty("--cols", n <= 1 ? 1 : n <= 4 ? 2 : 3);
-  grid.classList.toggle("has-max", !!grid.querySelector(".tile.max:not([hidden])"));
+  $("home-project-step").hidden = !!projectDir;
   $("empty").hidden = n > 0;
   document.dispatchEvent(new Event("squad:view"));
 }
@@ -174,7 +204,8 @@ function createTile(agent) {
   const buttons = el("span", "tile-buttons");
   buttons.append(restart, pause, stop, zoom, close);
   const grip = el("span", "tile-grip", "⠿");
-  head.append(grip, name, badge, status, waitBadge, buttons, usage);
+  const focusHint = el("span", "term-focus-hint");
+  head.append(grip, name, badge, status, waitBadge, focusHint, buttons, usage);
 
   const body = el("div", "term");
   box.append(head, body);
@@ -187,16 +218,26 @@ function createTile(agent) {
     fontSize: termFontSize,
     cursorBlink: true,
     scrollback: 5000,
-    screenReaderMode: localStorage.getItem("squad.screenReader") === "1", // lecteur d'écran : option cachée (coûteuse), "1" pour activer
+    screenReaderMode: readerEnabled(),
     theme: { background: "#100e0b", foreground: "#f1e9df", cursor: "#f2a65a" },
   });
   const unbindTheme = bindTerminalTheme(term);
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(body);
-  if (term.textarea) term.textarea.setAttribute("aria-label", t("tile.terminal", { name: tileName }));
+  if (term.textarea) term.textarea.setAttribute("aria-keyshortcuts", "F6");
   term.onData((data) => window.squad.term.write(agent.id, data));
   term.attachCustomKeyEventHandler((e) => {
+    // Avant les exceptions de plateforme, y compris au relâchement.
+    if (e.key === "F6" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.type === "keydown") {
+        const tab = grid.classList.contains("tabs-mode") && $("tabbar").querySelector('[aria-selected="true"]');
+        (tab || zoom).focus();
+      }
+      return false;
+    }
     // Sur Mac, Cmd+C / Cmd+V passent par le menu : Ctrl+C et Ctrl+V vont au terminal.
     if (navigator.platform.startsWith("Mac")) return true;
     if (e.type !== "keydown" || !e.ctrlKey || e.altKey) return true;
@@ -220,10 +261,26 @@ function createTile(agent) {
   const relabel = () => {
     usage.title = t("agent.usageHint");
     restart.textContent = t("agent.restart");
-    zoom.title = t("agent.zoomHint");
+    const inTabs = grid.classList.contains("tabs-mode");
+    focusHint.textContent = t(inTabs ? "tile.focusTab" : "tile.focusControls");
+    if (term.textarea) term.textarea.setAttribute("aria-label", t("tile.terminal", { name: tileName }) + ". " + focusHint.textContent);
+    if (inTabs) iconLabel(zoom, "▦", t("view.grid"));
+    else zoom.textContent = "⤢";
+    zoom.title = t(inTabs ? "agent.zoomBackHint" : "agent.zoomHint");
     iconLabel(stop, "■", t("agent.stop"));
     stop.title = t("agent.stopHint");
     close.title = t("agent.removeHint");
+    zoom.setAttribute("aria-label", (inTabs ? t("view.grid") : zoom.title) + " — " + tileName);
+    if (inTabs) {
+      zoom.removeAttribute("aria-keyshortcuts");
+      zoom.removeAttribute("aria-description");
+    } else {
+      zoom.title += "\n" + t("grid.shortcuts");
+      zoom.setAttribute("aria-description", t("grid.shortcuts"));
+      zoom.setAttribute("aria-keyshortcuts", "Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown");
+    }
+    stop.setAttribute("aria-label", t("agent.stop") + " — " + tileName);
+    close.setAttribute("aria-label", t("agent.remove") + " — " + tileName);
     grip.title = t("agent.swapHint");
     waitBadge.textContent = "⚠ " + t("tile.waiting");
     if (tile.state) setStatus(tile, tile.state);
@@ -233,13 +290,8 @@ function createTile(agent) {
   tiles.set(agent.id, tile);
   observer.observe(body);
 
-  zoom.onclick = () => {
-    const max = !box.classList.contains("max");
-    for (const t of tiles.values()) t.el.classList.remove("max");
-    box.classList.toggle("max", max);
-    grid.classList.toggle("has-max", max);
-    term.focus();
-  };
+  // Tuiles -> vue Onglets sur cette fenêtre ; Onglets -> retour aux tuiles (tabs.js).
+  zoom.onclick = () => window.toggleTabs(agent.id);
 
   // Relance avec la même conversation.
   restart.onclick = () => guarded(async () => {
@@ -267,6 +319,7 @@ function createTile(agent) {
     if (!(await confirmStop(t("agent.confirmRemove", { who }), t("agent.remove")))) return;
     window.squad.term.kill(agent.id);
     removeTile(agent.id);
+    document.dispatchEvent(new CustomEvent("squad:agent-removed", { detail: { dir: tile.dir, name: tile.name } }));
   };
 
   const pending = early.get(agent.id);
@@ -324,7 +377,10 @@ async function openAgent(role, engine) {
   ensureTile(agent);
   layout();
   sendSize(agent.id);
-  tiles.get(agent.id).term.focus();
+  // Seule une ouverture demandée par le joueur doit activer le terminal.
+  if (tiles.get(agent.id)?.el.hidden !== false) return;
+  document.dispatchEvent(new CustomEvent("squad:focus-agent", { detail: agent.id }));
+  if (!grid.classList.contains("tabs-mode")) tiles.get(agent.id).term.focus();
 }
 
 async function guarded(action) {

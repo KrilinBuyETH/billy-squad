@@ -281,6 +281,10 @@ ipcMain.on("term:write", (_e, id, data) => (accounts.isLogin(id) ? accounts.writ
 ipcMain.on("term:resize", (_e, id, cols, rows) => (accounts.isLogin(id) ? accounts.resize(id, cols, rows) : agents.resize(id, cols, rows)));
 ipcMain.on("term:kill", (_e, id) => (accounts.isLogin(id) ? accounts.close(id) : agents.kill(id))); // ✕ : retiré aussi de l'équipe mémorisée
 
+// Lecteur d'écran détecté par le système
+ipcMain.handle("accessibility:get", () => app.isAccessibilitySupportEnabled());
+app.on("accessibility-support-changed", (_e, enabled) => emit("accessibility:changed", !!enabled));
+
 function createWindow() {
   // jamais plus grand que la zone de travail de l'écran où l'on se trouve (sinon le bord droit sort de l'écran)
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;

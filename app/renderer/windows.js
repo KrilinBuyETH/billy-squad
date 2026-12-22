@@ -42,10 +42,27 @@
     return { dir, ratio: mid / nodes.length, a: chain(nodes.slice(0, mid), dir), b: chain(nodes.slice(mid), dir) };
   }
 
-  // Disposition complète : 1 = plein, 2 = côte à côte, 3-4 = grille de 2 colonnes, 5+ = 3 colonnes.
+  // Plus petite part quand chain() coupe « size » en n cases.
+  function smallest(size, n) {
+    if (n <= 1) return size;
+    const mid = Math.ceil(n / 2), free = size - SEP;
+    return Math.min(smallest(free * mid / n, mid), smallest(free * (n - mid) / n, n - mid));
+  }
+
+  // Nombre de colonnes : 1, 2 (jusqu'à 4 fenêtres) ou 3, moins si une fenêtre passait sous MIN_W,
+  // plus si les rangées sont trop basses et que la largeur le permet.
+  function columns(n, { w, h }) {
+    const fits = (c) => c <= n && smallest(w, c) >= MIN_W;
+    let cols = n <= 1 ? 1 : n <= 4 ? 2 : 3;
+    while (cols > 1 && !fits(cols)) cols--;
+    while (smallest(h, Math.ceil(n / cols)) < MIN_H && fits(cols + 1)) cols++;
+    return cols;
+  }
+
+  // Disposition complète : grille dont le nombre de colonnes suit la place disponible.
   function auto(ids) {
     if (!ids.length) return null;
-    const cols = ids.length <= 1 ? 1 : ids.length <= 4 ? 2 : 3;
+    const cols = columns(ids.length, root());
     const rows = [];
     for (let i = 0; i < ids.length; i += cols) rows.push(chain(ids.slice(i, i + cols).map((id) => ({ id })), "h"));
     return chain(rows, "v");
@@ -93,16 +110,22 @@
     return out;
   }
 
-  // Place la séparation d'une découpe à « px » (taille du côté a), sans passer sous les minimums.
-  function setSplit(node, px) {
+  // Bornes du ratio d'une découpe, d'après les tailles minimales. null : pas la place de bouger.
+  function limits(node) {
     const r = rectsByNode.get(node);
-    if (!r) return;
+    if (!r) return null;
     const dim = node.dir === "h" ? "w" : "h";
     const total = (dim === "w" ? r.w : r.h) - SEP;
-    if (total <= 0) return;
+    if (total <= 0) return null;
     const lo = minSize(node.a, dim) / total, hi = 1 - minSize(node.b, dim) / total;
-    if (lo > hi) return; // pas de place pour les minimums : on garde le ratio
-    node.ratio = Math.min(hi, Math.max(lo, px / total));
+    return lo > hi ? null : { lo, hi, total };
+  }
+
+  // Place la séparation d'une découpe à « px » (taille du côté a), sans passer sous les minimums.
+  function setSplit(node, px) {
+    const l = limits(node);
+    if (!l) return; // pas de place pour les minimums : on garde le ratio
+    node.ratio = Math.min(l.hi, Math.max(l.lo, px / l.total));
   }
 
   // Ajout : la plus grande fenêtre est coupée en deux, la nouvelle prend la moitié.
@@ -160,6 +183,10 @@
       if (!s) {
         s = el("div", "sep " + (node.dir === "h" ? "sep-v" : "sep-h"));
         s._node = node;
+        s.tabIndex = 0;
+        s.setAttribute("role", "separator");
+        s.setAttribute("aria-orientation", node.dir === "h" ? "vertical" : "horizontal");
+        s.setAttribute("aria-keyshortcuts", (node.dir === "h" ? "ArrowLeft ArrowRight" : "ArrowUp ArrowDown") + " Home End Enter Escape");
         sepElements.set(node, s);
         grid.append(s);
       }
@@ -170,6 +197,7 @@
         const h1 = (r.h - SEP) * node.ratio;
         Object.assign(s.style, { left: r.x + "px", top: r.y + h1 + "px", width: r.w + "px", height: SEP + "px" });
       }
+      describe(s, node);
     }
   }
 
@@ -380,9 +408,7 @@
   // Arbre résultant du dépôt de « src » sur le bord « edge » de « target », ou null si refusé.
   // Travaille sur une copie : l'arbre réel ne change qu'au relâchement.
   function planEdge(src, target, edge) {
-    if (grid.classList.contains("has-max") || src === target) return null;
-    const cur = tiles.get(src), tgt = tiles.get(target);
-    if (!cur || !tgt || cur.el.classList.contains("max") || tgt.el.classList.contains("max")) return null;
+    if (src === target || !tiles.has(src) || !tiles.has(target)) return null;
     const cand = structuredClone(tree);
     const path = pathTo(cand, src);
     if (!path || !path.length) return null;
@@ -467,12 +493,12 @@
   }
 
   grid.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || grid.classList.contains("tabs-mode")) return;
     const sep = event.target.closest(".sep");
     if (sep) return startSep(event, sep._node);
     const box = event.target.closest(".tile");
     const entry = box && visible().find(([, t]) => t.el === box);
-    if (!entry || box.classList.contains("max")) return;
+    if (!entry) return;
     const [id, tile] = entry;
     const handle = event.target.closest(".handle");
     if (handle && handle.dataset.edge) return startEdge(event, id, handle.dataset.edge);
@@ -486,12 +512,97 @@
     event.target.closest(".tile").querySelector(".zoom").click();
   });
 
+  // ---------- clavier ----------
+  // Rien n'est écouté dans un terminal : on en sort avec F6 (app.js), le focus arrive sur la barre de la fenêtre.
+  // Barre : Alt+flèche échange avec la voisine, Alt+Maj+flèche va au séparateur de ce côté.
+  // Séparateur : flèches (Maj = grand pas), Début / Fin = limites, Entrée = égaliser, Échap = retour à la fenêtre.
+  const STEP = 16, BIG_STEP = 64;
+  const SIDES = { ArrowLeft: "w", ArrowRight: "e", ArrowUp: "n", ArrowDown: "s" };
+  let cameFrom = null; // bouton quitté pour aller sur un séparateur
+
+  const names = (node) => leaves(node).map((id) => tiles.get(id)?.name || "").filter(Boolean).join(", ");
+  function say(text) { const live = $("tabs-status"); if (live) live.textContent = text; }
+
+  function describe(s, node) {
+    const l = limits(node), pct = (x) => String(Math.round(x * 100));
+    s.setAttribute("aria-valuenow", pct(node.ratio));
+    s.setAttribute("aria-valuemin", pct(l ? l.lo : node.ratio));
+    s.setAttribute("aria-valuemax", pct(l ? l.hi : node.ratio));
+    s.setAttribute("aria-label", t("grid.separator", { a: names(node.a), b: names(node.b) }));
+    s.title = t("grid.separatorHint");
+  }
+
+  // Fenêtre voisine d'un côté : la plus proche, puis celle qui partage le plus long bord.
+  function neighbour(id, side) {
+    const area = rects(tree, root(), new Map()), me = area.get(id);
+    if (!me) return null;
+    const flat = side === "w" || side === "e";
+    let best = null;
+    for (const [other, r] of area) {
+      if (other === id) continue;
+      const gap = side === "w" ? me.x - r.x - r.w : side === "e" ? r.x - me.x - me.w : side === "n" ? me.y - r.y - r.h : r.y - me.y - me.h;
+      const shared = flat ? Math.min(me.y + me.h, r.y + r.h) - Math.max(me.y, r.y) : Math.min(me.x + me.w, r.x + r.w) - Math.max(me.x, r.x);
+      if (gap < 0 || shared <= 0) continue;
+      if (!best || gap < best.gap - 0.5 || (Math.abs(gap - best.gap) <= 0.5 && shared > best.shared + 0.5)) best = { id: other, gap, shared };
+    }
+    return best && best.id;
+  }
+
+  function swapKey(id, side) {
+    const other = neighbour(id, side);
+    if (!other) return;
+    savedFull = null;
+    const a = findLeaf(tree, id), b = findLeaf(tree, other);
+    [a.id, b.id] = [b.id, a.id];
+    persist();
+    render(true);
+    say(t("grid.swapped", { a: tiles.get(id).name, b: tiles.get(other).name }));
+  }
+
+  function sepKey(event, node) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const side = SIDES[event.key], across = side && (side === "w" || side === "e") === (node.dir === "h");
+    if (event.key === "Enter") balance(node);
+    else if (event.key === "Escape") {
+      const back = cameFrom && cameFrom.isConnected ? cameFrom : tiles.get(leaves(node.a)[0])?.el.querySelector(".zoom");
+      if (back) back.focus();
+    } else if (across || event.key === "Home" || event.key === "End") {
+      const l = limits(node);
+      const step = (event.shiftKey ? BIG_STEP : STEP) * (side === "w" || side === "n" ? -1 : 1);
+      if (l) {
+        savedFull = null;
+        setSplit(node, event.key === "Home" ? 0 : event.key === "End" ? l.total : node.ratio * l.total + step);
+        persist();
+        render(false);
+      }
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  grid.addEventListener("keydown", (event) => {
+    if (busy || !tree || grid.classList.contains("tabs-mode")) return;
+    const sep = event.target.closest(".sep");
+    if (sep) return sepKey(event, sep._node);
+    const side = SIDES[event.key];
+    if (!side || !event.altKey || event.ctrlKey || event.metaKey) return;
+    // seulement depuis un bouton de la barre : ni le terminal, ni un champ de texte
+    if (!event.target.closest(".tile-head") || !event.target.closest("button")) return;
+    const entry = visible().find(([, x]) => x.el.contains(event.target));
+    if (!entry) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.shiftKey) return swapKey(entry[0], side);
+    const node = edgeTargets(entry[0], side)[0];
+    if (!node) return;
+    cameFrom = event.target;
+    sepElements.get(node)?.focus();
+  });
+
   // Réinitialiser : reconstruction complète en grille automatique.
   $("arrange").onclick = () => {
     localStorage.removeItem(storeKey());
     savedFull = null;
-    for (const [, t] of tiles) t.el.classList.remove("max");
-    grid.classList.remove("has-max");
     grid.scrollTop = 0;
     tree = null;
     place(true);
@@ -501,6 +612,7 @@
     $("arrange").hidden = !visible().length;
     place();
   });
+  document.addEventListener("squad:lang", drawSeps);
   // Un seul recalcul par image : pas de scintillement pendant le redimensionnement de la fenêtre.
   let frame = 0;
   new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => place()); }).observe(grid);

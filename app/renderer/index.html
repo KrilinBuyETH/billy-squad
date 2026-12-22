@@ -58,12 +58,12 @@
     <span id="error-text"></span>
     <span id="error-actions"></span>
     <details id="error-details" hidden><summary data-i18n="guide.details">Détails techniques</summary><pre id="error-detail"></pre></details>
-    <button id="error-close" class="icon-btn" data-i18n-title="common.close" title="Fermer">✕</button>
+    <button id="error-close" class="icon-btn" data-i18n-aria="common.close" data-i18n-title="common.close" title="Fermer">✕</button>
   </div>
 
   <div id="data-notice" class="error" role="status" hidden>
     <span id="data-notice-text"></span>
-    <button id="data-notice-close" class="icon-btn" data-i18n-title="common.close" title="Fermer">✕</button>
+    <button id="data-notice-close" class="icon-btn" data-i18n-aria="common.close" data-i18n-title="common.close" title="Fermer">✕</button>
   </div>
 
   <div id="body">
@@ -78,20 +78,21 @@
     <div id="empty">
       <h1 data-i18n="home.title">Ton équipe est vide</h1>
       <ol>
-        <li data-i18n-rich="home.chooseFolder">Choisis le <b>dossier du projet</b> (en haut à gauche).</li>
+        <li id="home-project-step" data-i18n-rich="home.chooseFolder">Choisis un <b>projet</b> ou crée-en un avec ou sans dossier.</li>
         <li data-i18n-rich="home.chooseRole">Choisis un <b>rôle</b> et un <b>assistant</b> (Claude ou Codex).</li>
-        <li data-i18n-rich="home.openWindow">Clique sur <b>Ouvrir la fenêtre</b>, puis parle d'abord au <b>chef</b>.</li>
+        <li data-i18n-rich="home.openWindow">Clique sur <b>Ouvrir la fenêtre</b>, puis explique ta demande à l’agent choisi.</li>
       </ol>
       <button id="duo" class="btn" data-i18n="home.openDuo" aria-describedby="duo-reason" disabled>Ouvrir un chef Claude et un dev Codex</button>
       <p id="duo-reason" class="reason" hidden></p>
     </div>
     <div id="guide-chief" hidden></div>
     <div id="tools-tabs" class="tabbar tools-tabs" role="tablist" hidden></div>
-    <div id="tabbar" class="tabbar" role="tablist" hidden></div>
+    <div id="tabbar" class="tabbar" role="tablist" data-i18n-aria="tabs.label" aria-label="Onglets des agents" hidden></div>
+    <div id="tabs-status" class="sr-only" role="status" aria-live="polite"></div>
     <div id="grid"></div>
     <section id="links" class="panel" hidden>
       <div class="skills-bar">
-        <b data-i18n="links.title">Liens GitHub de référence</b>
+        <b id="links-title" tabindex="-1" data-i18n="links.title">Liens GitHub de référence</b>
         <span class="muted" data-i18n="links.hint">Communs à tous les projets. Lus par les agents à leur prochain lancement.</span>
         <button id="links-close" class="btn" data-i18n="links.close">Fermer</button>
       </div>
@@ -101,7 +102,7 @@
         <label><span data-i18n="links.note">Note</span> <input id="link-note" maxlength="200" placeholder="à quoi ça sert" data-i18n-placeholder="links.noteExample"></label>
         <button class="btn primary" type="submit" id="link-submit" data-i18n="links.add">Ajouter</button>
         <button id="link-cancel" class="btn" type="button" data-i18n="links.cancel" hidden>Annuler</button>
-        <span id="links-note" class="muted"></span>
+        <span id="links-note" class="muted" role="status" aria-atomic="true"></span>
       </form>
       <div id="links-list" class="panel-list"></div>
     </section>
@@ -195,12 +196,12 @@
         <button id="service-cancel" class="btn" type="button" data-i18n="services.cancel" hidden>Annuler</button>
         <a id="service-help" class="btn" target="_blank" data-i18n="services.keyHelp" hidden>Où obtenir la clé ?</a>
       </form>
-      <div class="muted skills-hint"><span data-i18n="services.keyHidden">La clé n'est plus jamais affichée.</span> <span id="services-note"></span></div>
+      <div class="muted skills-hint"><span data-i18n="services.keyHidden">La clé n'est plus jamais affichée.</span> <span id="services-note" role="status" aria-atomic="true"></span></div>
       <div id="services-list" class="panel-list"></div>
     </section>
     <section id="roles" class="panel" hidden>
       <div class="skills-bar">
-        <b data-i18n="roles.title">Rôles</b>
+        <b id="roles-title" tabindex="-1" data-i18n="roles.title">Rôles</b>
         <button id="role-new" class="btn primary" data-i18n="roles.new" hidden>＋ Créer un rôle</button>
         <button id="roles-close" class="btn" data-i18n="roles.close">Fermer</button>
       </div>
@@ -306,6 +307,12 @@
         </select></label>
       <label class="settings-row"><span data-i18n="settings.textSize">Taille du texte</span>
         <input id="set-size" type="range" min="9" max="28" step="1"><span id="set-size-value" class="settings-value"></span></label>
+      <label class="settings-row"><span data-i18n="settings.reader">Lecteur d’écran des terminaux</span>
+        <select id="set-reader">
+          <option value="auto" data-i18n="reader.auto">Détection automatique</option>
+          <option value="1" data-i18n="reader.on">Activé</option>
+          <option value="0" data-i18n="reader.off">Désactivé</option>
+        </select></label>
       <label class="settings-check notif"><input type="checkbox" id="set-notify"> <span data-i18n="settings.notifications">Prévenir quand un agent attend ma réponse</span></label>
       <label class="settings-check"><input type="checkbox" id="set-updates-startup"> <span data-i18n="updates.startup">Vérifier les mises à jour au démarrage</span></label>
       <div class="settings-row">
@@ -322,12 +329,12 @@
   </dialog>
   <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
   <script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
-  <dialog id="picker-box">
+  <dialog id="picker-box" aria-labelledby="picker-title">
     <form id="picker-form" method="dialog" autocomplete="off">
-      <h3 data-i18n="catalog.pickerTitle">Skills et MCP du projet</h3>
+      <h3 id="picker-title" data-i18n="catalog.pickerTitle">Outils proposés pour ton équipe</h3>
       <div class="muted" data-i18n="catalog.teamRoles">Rôles de l'équipe :</div>
       <div id="picker-roles"></div>
-      <div class="muted" data-i18n="catalog.pickerHint">Pré-coché selon les rôles. Décoche ce dont tu n'as pas besoin.</div>
+      <div class="muted" data-i18n="catalog.pickerHint">Décoche les outils inutiles. Les skills donnent des consignes aux agents. Les connecteurs MCP lancent des programmes externes. Tu peux aussi passer cette étape et choisir plus tard dans Outils → Catalogue.</div>
       <div id="picker-items" style="max-height:50vh;overflow:auto"></div>
       <div id="picker-note" class="warn"></div>
       <div>
@@ -336,9 +343,9 @@
       </div>
     </form>
   </dialog>
-  <dialog id="nofolder-box">
+  <dialog id="nofolder-box" aria-labelledby="nofolder-title">
     <form id="nofolder-form" method="dialog" autocomplete="off">
-      <p><b data-i18n="projects.newFolderless">Nouveau projet sans dossier</b></p>
+      <p><b id="nofolder-title" data-i18n="projects.newFolderless">Nouveau projet sans dossier</b></p>
       <label><span data-i18n="projects.name">Nom du projet</span> <input id="nofolder-name" required maxlength="60" placeholder="ex. Miniatures YouTube" data-i18n-placeholder="projects.nameExample"></label>
       <div class="dialog-buttons">
         <button id="nofolder-cancel" class="btn" type="button" data-i18n="projects.cancel">Annuler</button>
@@ -346,7 +353,7 @@
       </div>
     </form>
   </dialog>
-  <dialog id="login-box">
+  <dialog id="login-box" aria-labelledby="login-title">
     <form method="dialog">
       <p id="login-title"><b data-i18n="accounts.loginTitle">Connexion</b></p>
       <div id="login-term"></div>
@@ -373,7 +380,7 @@
       <button class="btn" data-i18n="common.close">Fermer</button>
     </form>
   </dialog>
-  <dialog id="confirm">
+  <dialog id="confirm" aria-labelledby="confirm-text">
     <form method="dialog">
       <p id="confirm-text"></p>
       <button class="btn" value="no" autofocus data-i18n="pause.cancel">Annuler</button>
@@ -381,7 +388,7 @@
     </form>
   </dialog>
 
-  <dialog id="usage-box">
+  <dialog id="usage-box" aria-labelledby="usage-title">
     <h3 id="usage-title"></h3>
     <table id="usage-table"></table>
     <p class="muted small-text" data-i18n-rich="usage.totalHint">Le <b>total</b> additionne tout depuis le début de la conversation. À chaque appel, la conversation déjà écrite est relue en cache : c'est pour ça qu'il grimpe vite. Une lecture en cache pèse bien moins lourd qu'un texte neuf.</p>
@@ -407,9 +414,11 @@
   <script src="guide.js"></script>
   <script src="pause.js"></script>
   <script src="windows.js"></script>
+  <script src="tab-order.js"></script>
   <script src="tabs.js"></script>
   <script src="menu.js"></script>
   <script src="skills.js"></script>
+  <script src="project-panel.js"></script>
   <script src="catalog.js"></script>
   <script src="projects.js"></script>
   <script src="connectors.js"></script>

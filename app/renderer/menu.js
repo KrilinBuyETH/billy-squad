@@ -60,6 +60,17 @@
     if (first) btn(first).click();
   };
 
+  // Les panneaux recouvrent le contenu de main, pas la barre du haut ni les projets.
+  const behind = ["grid", "tabbar", "empty", "guide-chief"].map($);
+  const panels = [...document.querySelectorAll("main > .panel")];
+  const syncPanels = () => {
+    const covered = panels.some(panel => !panel.hidden);
+    for (const node of behind) node.inert = covered;
+  };
+  const visibility = new MutationObserver(syncPanels);
+  for (const panel of panels) visibility.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+  syncPanels();
+
   // ----- Extensions : menu déroulant -----
   const menu = $("ext-menu");
   const closeMenu = () => { menu.hidden = true; $("ext-btn").setAttribute("aria-expanded", "false"); };

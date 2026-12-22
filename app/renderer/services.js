@@ -20,27 +20,27 @@
     try { await action(); } catch (e) { note(""); showError(clean(e)); }
   };
 
-  async function refresh() {
-    const list = await api.list(projectDir);
+  const refresh = projectPanel("services", dir => api.list(dir), render);
+
+  function render(list, dir, toggle) {
     const box = $("services-list");
-    box.textContent = "";
     for (const s of list) {
       const row = el("div", "skill");
 
       const check = el("input");
       check.type = "checkbox";
       check.checked = !!s.on;
-      check.disabled = !projectDir;
-      check.title = projectDir ? t("services.active") : t("services.chooseFolder");
-      check.onchange = safely(async () => {
-        try { await api.toggle(projectDir, s.id, check.checked); } finally { await refresh(); }
-      });
+      check.disabled = !dir;
+      check.title = dir ? t("services.active") : t("services.chooseFolder");
+      check.onchange = () => toggle(check, () => api.toggle(dir, s.id, check.checked));
 
       const text = el("div", "skill-text");
       text.append(el("b", "", s.name), el("div", "muted", s.baseUrl));
       if (!s.hasKey && s.authType !== "none") text.append(el("div", "warn", t("services.missingKey")));
       if (s.description) text.append(el("div", "muted", s.description));
       const result = el("div", "muted");
+      result.setAttribute("role", "status");
+      result.setAttribute("aria-atomic", "true");
       text.append(result);
 
       const test = el("button", "btn small", t("services.test"));
@@ -99,6 +99,7 @@
   };
   fillPresets();
   $("service-preset").onchange = () => {
+    clearError();
     const p = PRESETS[$("service-preset").value];
     $("service-name").value = p.name || "";
     $("service-url").value = p.url || "";
@@ -116,6 +117,7 @@
   }
 
   function startEdit(s) {
+    clearError();
     editing = s;
     $("service-preset").value = "0";
     $("service-name").value = s.name;
@@ -132,6 +134,7 @@
   }
 
   function reset() {
+    clearError();
     editing = null;
     form.reset();
     $("service-submit").textContent = t("services.add");
@@ -152,7 +155,38 @@
     $("service-auth-name").placeholder = type === "query" ? t("services.queryExample") : t("services.headerExample");
   }
 
+  const fields = {
+    name: ["nameMissing", "nameTaken"],
+    url: ["badUrl", "httpsRequired", "urlParts"],
+    auth: ["authUnknown"],
+    "auth-name": ["authNameInvalid"],
+    key: ["keyShort", "keyMissing"],
+  };
+  let invalidField = null;
+  function clearError() {
+    if (!invalidField) return;
+    invalidField.removeAttribute("aria-invalid");
+    invalidField.removeAttribute("aria-describedby");
+    invalidField = null;
+    note("");
+  }
+  function fieldError(field, message) {
+    clearError();
+    invalidField = field;
+    field.setAttribute("aria-invalid", "true");
+    field.setAttribute("aria-describedby", "services-note");
+    noteState = null;
+    $("services-note").textContent = message;
+  }
+  form.addEventListener("input", (e) => {
+    if (e.target === invalidField || e.target === $("service-auth")) clearError();
+  });
+  form.addEventListener("invalid", (e) => {
+    if (e.target === form.querySelector(":invalid")) fieldError(e.target, e.target.validationMessage);
+  }, true);
+
   form.onsubmit = safely(async () => {
+    clearError();
     const type = $("service-auth").value;
     const service = {
       id: editing ? editing.id : undefined,
@@ -164,7 +198,16 @@
       key: type === "none" ? "" : $("service-key").value.trim(),
     };
     $("service-key").value = ""; // la clé ne reste pas à l'écran, même si l'ajout échoue
-    await api.save(service);
+    try {
+      await api.save(service);
+    } catch (e) {
+      const message = clean(e);
+      const id = Object.keys(fields).find(k => fields[k].some(code => t("errors.services." + code) === message));
+      if (!id) throw e;
+      fieldError($("service-" + id), message);
+      invalidField.focus();
+      return;
+    }
     const changed = !!editing;
     reset();
     note(changed ? "services.updated" : "services.added");
@@ -172,19 +215,16 @@
   });
   $("service-auth").onchange = showAuthName;
 
-  const showProject = () => { $("services-project").textContent = shown(projectDir) || t("services.noFolder"); };
   // changement de langue : met à jour le panneau, même ouvert
   document.addEventListener("squad:lang", () => {
     fillPresets();
     $("service-submit").textContent = editing ? t("services.save") : t("services.add");
     showAuthName();
     if (noteState) note(...noteState);
-    if (!panel.hidden) { showProject(); refresh().catch(() => {}); }
   });
 
   $("services-btn").hidden = false;
   $("services-btn").onclick = safely(async () => {
-    showProject();
     note("");
     reset();
     panel.hidden = false;

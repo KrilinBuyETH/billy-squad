@@ -81,12 +81,32 @@ main { flex: 1; min-width: 0; min-height: 0; position: relative; }
 
 #empty { max-width: 520px; margin: 0 auto; padding: 60px 20px; line-height: 1.8; }
 #empty h1 { font-size: 20px; }
+/* Zoom ou fenêtre basse : l’accueil défile et les commandes gardent leur hauteur. */
+main:has(> #empty:not([hidden])):not(:has(> .panel:not([hidden]))) { overflow-y: auto; }
+@media (max-height: 540px), (max-width: 760px) {
+  body { overflow: auto; }
+  body > header, body > footer, body > .error { flex-shrink: 0; }
+  #body { flex: 1 0 auto; min-height: 320px; }
+  #sidebar { min-width: 0; }
+  #project-list { max-height: 50vh; }
+  #empty { padding: 14px; overflow-wrap: anywhere; }
+  #empty ol { padding-inline-start: 1.5em; }
+  body.apple header .group label { white-space: normal; }
+  header :is(label, select, button, .open-group), #empty button { max-width: 100%; min-width: 0; }
+  header .open-group { flex-wrap: wrap; }
+}
+@media (max-width: 560px) {
+  #body { flex-direction: column; }
+  #sidebar { width: 100%; }
+  main { flex: 1 0 360px; }
+  body.apple.mac > header:first-child { padding: 36px 12px 10px; }
+  header .right { margin-left: 0; }
+}
 
 #grid { position: relative; height: 100%; overflow: hidden; isolation: isolate; z-index: var(--z-term); } /* isolate : les z-index des tuiles, poignées et xterm restent dans la grille */
 #grid:empty { display: none; }
-#grid.has-max { overflow: hidden; }
-#grid.has-max .tile.max { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; z-index: var(--z-term) !important; }
-#grid.has-max .tile:not(.max) { display: none; }
+#grid.tabs-mode .tile.tab-on { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; z-index: var(--z-term) !important; }
+#grid.tabs-mode .tile:not(.tab-on) { display: none; }
 
 .tile {
   --role: var(--accent);
@@ -110,7 +130,7 @@ main { flex: 1; min-width: 0; min-height: 0; position: relative; }
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
-.tile-name { font-weight: 700; color: var(--role); }
+.tile-name { font-weight: 700; color: var(--role); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge {
   border: 1px solid var(--engine);
   color: var(--engine);
@@ -137,6 +157,9 @@ main { flex: 1; min-width: 0; min-height: 0; position: relative; }
 .icon-btn.confirm { color: #fff; background: var(--danger); }
 .term { flex: 1; min-height: 0; padding: 4px 0 0 6px; overflow: hidden; }
 .term .xterm { height: 100%; }
+/* Place toujours réservée : si l'indice modifiait la mise en page, les boutons bougeraient entre l'appui et le clic. */
+.term-focus-hint { visibility: hidden; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 12px; color: var(--text); }
+.tile:has(.term:focus-within) .term-focus-hint { visibility: visible; }
 
 footer {
   padding: 6px 14px;
@@ -205,7 +228,7 @@ button.usage:hover { text-decoration: underline; }
 
 .tile { position: absolute; }
 .tile-head { flex-wrap: wrap; cursor: move; user-select: none; touch-action: none; }
-.tile.max .tile-head { cursor: default; }
+#grid.tabs-mode .tile-head { cursor: default; }
 .badge { white-space: nowrap; }
 .handle { position: absolute; z-index: 20; touch-action: none; }
 .handle.n, .handle.s { left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
@@ -214,7 +237,6 @@ button.usage:hover { text-decoration: underline; }
 .handle.ne, .handle.nw, .handle.se, .handle.sw { width: 12px; height: 12px; }
 .handle.ne { top: 0; right: 0; cursor: nesw-resize; } .handle.sw { bottom: 0; left: 0; cursor: nesw-resize; }
 .handle.nw { top: 0; left: 0; cursor: nwse-resize; } .handle.se { bottom: 0; right: 0; cursor: nwse-resize; }
-.tile.max .handle { display: none; }
 
 #roles-table { width: 100%; border-collapse: collapse; }
 #roles-table th, #roles-table td { text-align: left; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -266,7 +288,6 @@ select.account { max-width: 130px; background: var(--panel); color: var(--text);
 .tile-head .badge { background: var(--engine); border-color: var(--engine); color: #fff; font-weight: 700; }
 /* Échange de place : poignée ⠿, fenêtre glissée, cible, animation courte */
 .tile-grip { cursor: grab; color: var(--muted); font-size: 16px; line-height: 1; padding: 0 2px; user-select: none; touch-action: none; }
-.tile.max .tile-grip { display: none; }
 .tile.swapping { opacity: .9; outline: 2px solid var(--accent); outline-offset: -2px; cursor: grabbing; }
 .tile.swap-target { outline: 3px dashed var(--accent); outline-offset: -3px; }
 /* Aperçu du dépôt sur un bord (glisser) : au-dessus des fenêtres et des poignées (z 20), sans capter la souris. */
@@ -278,12 +299,13 @@ select.account { max-width: 130px; background: var(--panel); color: var(--text);
 /* Fenêtre active : contour et halo couleur du moteur ; les autres s'estompent un peu (plusieurs fenêtres) */
 .tile { transition: opacity .2s ease, box-shadow .2s ease, border-color .2s ease; }
 .tile.active { border-color: var(--engine); box-shadow: 0 0 0 1px var(--engine), 0 0 0 4px color-mix(in srgb, var(--engine) 35%, transparent), 0 8px 24px rgba(0, 0, 0, .35); }
-#grid.many .tile:not(.active) { opacity: .65; }
+#grid.many .tile:not(.active):not(.waiting) { opacity: .65; }
 @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
 
 /* Grille à découpes : séparateurs entre fenêtres (double-clic = répartir à égalité) */
 .sep { position: absolute; z-index: 5; touch-action: none; border-radius: 4px; }
 .sep-v { cursor: ew-resize; }
+body.apple #grid .sep:focus-visible { background: var(--accent); opacity: 1; outline: 2px solid var(--text); outline-offset: 1px; }
 .sep-h { cursor: ns-resize; }
 .sep:hover, .sep.active { background: var(--accent); opacity: .45; }
 
@@ -313,15 +335,28 @@ select.account { max-width: 130px; background: var(--panel); color: var(--text);
 .tab:hover { color: var(--text); }
 .tab.on { color: var(--text); background: var(--bg); border-color: var(--line); border-top: 3px solid var(--role, var(--accent)); }
 .tab-name { font-weight: 700; }
+.tab.unseen .tab-name { text-decoration: underline double; text-underline-offset: 2px; }
 .tab-engine { font-size: 11px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; }
 .tab .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .tab .dot.ready { background: var(--ok); }
 .tab .dot.exited { background: var(--danger); }
 .tab .dot.paused { background: var(--accent2); }
 .tab-wait { color: #1a120a; background: var(--accent2); border-radius: 6px; padding: 0 5px; font-weight: 700; }
-#grid.tabs-mode { margin-top: 38px; height: calc(100% - 38px); }
-#grid.tabs-mode .zoom, #grid.tabs-mode .tile-grip, #grid.tabs-mode .sep { display: none; }
-#grid.tabs-mode .tile.max { z-index: var(--z-term) !important; }
+#grid.tabs-mode { margin-top: var(--tabs-h, 38px); height: calc(100% - var(--tabs-h, 38px)); }
+/* onglets des agents : jamais de défilement, retour à la ligne ; hauteur mesurée par tabs.js (--tabs-h) */
+#tabbar { box-sizing: border-box; height: auto; min-height: 38px; flex-wrap: wrap; overflow: hidden; }
+#tabbar .tab { box-sizing: border-box; height: 33px; min-width: 0; max-width: min(240px, 100%); }
+#tabbar .tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tabbar .tab > :not(.tab-name) { flex: 0 0 auto; }
+#grid.tabs-mode .handle, #grid.tabs-mode .tile-grip, #grid.tabs-mode .sep { display: none; }
+/* glisser un onglet : onglet estompé, trait à l'endroit du dépôt */
+#tabbar .tab { user-select: none; touch-action: none; }
+#tabbar.reordering, #tabbar.reordering .tab { cursor: grabbing; }
+.tab.dragging { opacity: .5; outline: 2px dashed var(--accent); outline-offset: -2px; }
+.tab.dragging:has(.tab-wait), .tile.swapping.waiting { opacity: 1; }
+.tab-marker { position: absolute; width: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.tab-marker[hidden] { display: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #grid.many.tabs-mode .tile:not(.active) { opacity: 1; }
 #arrange.in-tabs { display: none; }
 

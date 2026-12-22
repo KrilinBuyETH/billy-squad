@@ -122,7 +122,19 @@
     const list = $("assets-list");
     list.textContent = "";
     for (const r of rows) list.append(mode === "library" ? libraryRow(r) : onlineRow(source, r));
-    if (!rows.length) list.append(el("p", "muted", t("assets.noMatches")));
+    if (!rows.length) {
+      if (mode !== "library") {
+        list.append(el("p", "muted", t("assets.noMatches")));
+      } else if (q.trim() || $("assets-kind").value || $("assets-source").value) {
+        list.append(el("p", "muted", t("assets.filteredEmpty")), button(t("assets.clearFilters"), () => {
+          for (const id of ["assets-search", "assets-kind", "assets-source"]) $(id).value = "";
+          return search();
+        }));
+      } else {
+        list.append(el("p", "muted", t("assets.emptyLibrary")),
+          button(t("assets.importFiles"), () => $("assets-import-files").click()));
+      }
+    }
     note(mode === "library" && result.total > rows.length ? t("assets.limit", { shown: rows.length, total: result.total }) : "");
   }
 
