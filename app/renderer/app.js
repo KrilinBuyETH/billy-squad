@@ -225,6 +225,7 @@ function createTile(agent) {
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(body);
+  const unbindLinks = attachTerminalLinks(term, body, agent.id);
   if (term.textarea) term.textarea.setAttribute("aria-keyshortcuts", "F6");
   term.onData((data) => window.squad.term.write(agent.id, data));
   term.attachCustomKeyEventHandler((e) => {
@@ -285,7 +286,7 @@ function createTile(agent) {
     waitBadge.textContent = "⚠ " + t("tile.waiting");
     if (tile.state) setStatus(tile, tile.state);
   };
-  const tile = { el: box, name: agent.name || agent.role, dir: agent.projectDir || "", term, fit, status, usage, restart, pause, observer, state: "", relabel, unbindTheme };
+  const tile = { el: box, name: agent.name || agent.role, dir: agent.projectDir || "", term, fit, status, usage, restart, pause, observer, state: "", relabel, unbindTheme, unbindLinks };
   relabel();
   tiles.set(agent.id, tile);
   observer.observe(body);
@@ -346,6 +347,7 @@ function removeTile(id) {
   if (!tile) return;
   tile.observer.disconnect();
   tile.unbindTheme();
+  tile.unbindLinks();
   tile.term.dispose();
   tile.el.remove();
   tiles.delete(id);

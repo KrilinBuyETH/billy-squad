@@ -157,6 +157,8 @@ main:has(> #empty:not([hidden])):not(:has(> .panel:not([hidden]))) { overflow-y:
 .icon-btn.confirm { color: #fff; background: var(--danger); }
 .term { flex: 1; min-height: 0; padding: 4px 0 0 6px; overflow: hidden; }
 .term .xterm { height: 100%; }
+.term, #login-term { position: relative; }
+.term-link-note { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 20; padding: 6px 10px; border: 1px solid var(--danger); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 13px; overflow-wrap: anywhere; pointer-events: none; }
 /* Place toujours réservée : si l'indice modifiait la mise en page, les boutons bougeraient entre l'appui et le clic. */
 .term-focus-hint { visibility: hidden; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 12px; color: var(--text); }
 .tile:has(.term:focus-within) .term-focus-hint { visibility: visible; }

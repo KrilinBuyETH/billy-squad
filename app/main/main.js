@@ -277,6 +277,13 @@ ipcMain.handle("efforts:choices", () => settings.effortCatalog());
 ipcMain.handle("efforts:set", (_e, role, engine, effort) => settings.setEffort(role, engine, effort, defaultRoleModel(role, engine)));
 ipcMain.handle("codexRights:list", () => settings.codexRights());
 ipcMain.handle("codexRights:set", (_e, role, key, value) => settings.setCodexRight(role, key, value));
+// liens cliqués dans un terminal : chemins relatifs au dossier du projet de l'agent (terminal de connexion : aucun)
+const terminalLinks = require("./terminal-links").createTerminalLinks({ shell, baseOf: (id) => {
+  const agent = agents.list().find((a) => a.id === id);
+  return agent ? agents.folderOf(agent.projectDir) : null;
+} });
+ipcMain.handle("term:resolveLinks", (_e, id, texts) => terminalLinks.resolve(id, texts));
+ipcMain.handle("term:openLink", (_e, id, text) => terminalLinks.open(id, text));
 ipcMain.on("term:write", (_e, id, data) => (accounts.isLogin(id) ? accounts.write(id, data) : agents.write(id, data)));
 ipcMain.on("term:resize", (_e, id, cols, rows) => (accounts.isLogin(id) ? accounts.resize(id, cols, rows) : agents.resize(id, cols, rows)));
 ipcMain.on("term:kill", (_e, id) => (accounts.isLogin(id) ? accounts.close(id) : agents.kill(id))); // ✕ : retiré aussi de l'équipe mémorisée

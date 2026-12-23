@@ -714,5 +714,8 @@
   "accounts.renamed": "Compte renommé.",
   "accounts.renameField": "Nouveau nom du compte",
   "dataNotice.kept": "Fichier {file} illisible, copie gardée dans {copy}",
-  "dataNotice.notKept": "Fichier {file} illisible. La copie a échoué : il ne sera pas remplacé tant qu'elle échoue."
+  "dataNotice.notKept": "Fichier {file} illisible. La copie a échoué : il ne sera pas remplacé tant qu'elle échoue.",
+  "termLink.blocked": "Lien refusé (adresse ou emplacement non autorisé) : {target}",
+  "termLink.missing": "Introuvable, déplacé ou supprimé : {target}",
+  "termLink.failed": "Impossible d'ouvrir : {target}"
 }

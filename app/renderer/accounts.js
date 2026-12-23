@@ -315,6 +315,7 @@ if (typeof window !== "undefined") (() => {
     term.loadAddon(fit);
     box.showModal();
     term.open(host);
+    const unbindLinks = attachTerminalLinks(term, host, termId);
     if (term.textarea) term.textarea.setAttribute("aria-keyshortcuts", "F6");
     term.attachCustomKeyEventHandler((e) => {
       if (e.key !== "F6" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return true;
@@ -332,6 +333,7 @@ if (typeof window !== "undefined") (() => {
       try { window.squad.term.kill(termId); } catch (e) { /* déjà fermé */ }
       loginIds.delete(termId);
       unbindTheme();
+      unbindLinks();
       term.dispose();
       await refresh().catch(showError);
     };

@@ -714,5 +714,8 @@
   "accounts.renamed": "Account renamed.",
   "accounts.renameField": "New account name",
   "dataNotice.kept": "File {file} is unreadable, a copy was kept in {copy}",
-  "dataNotice.notKept": "File {file} is unreadable. The copy failed: the file will not be replaced until a copy succeeds."
+  "dataNotice.notKept": "File {file} is unreadable. The copy failed: the file will not be replaced until a copy succeeds.",
+  "termLink.blocked": "Link refused (address or location not allowed): {target}",
+  "termLink.missing": "Not found, moved or deleted: {target}",
+  "termLink.failed": "Could not open: {target}"
 }

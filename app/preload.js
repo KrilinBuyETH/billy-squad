@@ -35,6 +35,8 @@ contextBridge.exposeInMainWorld("squad", {
     write: (id, data) => ipcRenderer.send("term:write", id, data),
     resize: (id, cols, rows) => ipcRenderer.send("term:resize", id, cols, rows),
     kill: (id) => ipcRenderer.send("term:kill", id),
+    resolveLinks: call("term:resolveLinks"),
+    openLink: call("term:openLink"),
   },
   messages: { onMessage: on("messages:new") },
   settings: { get: call("settings:get"), set: call("settings:set"), onChange: on("settings:changed") },
