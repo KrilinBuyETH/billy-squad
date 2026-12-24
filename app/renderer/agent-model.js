@@ -24,15 +24,16 @@ window.agentModel = (() => {
   function update(tile, agent) {
     const button = tile.model, now = shown(agent);
     const byDefault = t("agentModel.default");
+    const effort = effortLabel(now.effort);
     // rien de connu : le nom du réglage, plus clair que « par défaut » tout seul
-    const label = [now.model || t("agentModel.model"), now.effort].filter(Boolean).join(" · ");
+    const label = [now.model || t("agentModel.model"), effort].filter(Boolean).join(" · ");
     setLabel(button, label);
-    const values = now.model || now.effort ? t("agentModel.values", { model: now.model || byDefault, effort: now.effort || byDefault }) : t("agentModel.unknown");
+    const values = now.model || effort ? t("agentModel.values", { model: now.model || byDefault, effort: effort || byDefault }) : t("agentModel.unknown");
     const own = agent.choice && (agent.choice.model || agent.choice.effort);
     const alert = agent.refused ? refusal(agent.refused, agent) : "";
     button.classList.toggle("agent-model-warn", !!alert);
     button.title = [alert, values, t(now.measured ? "agentModel.measured" : "agentModel.asked"), t(own ? "agentModel.own" : "agentModel.fromRole")].filter(Boolean).join("\n");
-    button.setAttribute("aria-label", (agent.title || "@" + agent.name) + " — " + (now.model || now.effort ? t("agentModel.button") + " : " + values : values) + (alert ? " — " + alert : ""));
+    button.setAttribute("aria-label", (agent.title || "@" + agent.name) + " — " + (now.model || effort ? t("agentModel.button") + " : " + values : values) + (alert ? " — " + alert : ""));
   }
 
   // Modèle ou effort demandé qui n'a pas pu servir : { model, effort, account, used, failed } (main/agents.js).
@@ -40,7 +41,7 @@ window.agentModel = (() => {
     if (r.failed) return t("agentModel.refusedByClaude", { model: r.model || t("agentModel.default") });
     if (r.used) return t("agentModel.replaced", { model: r.model, used: r.used });
     const used = agent && agent.launched && agent.launched.model ? agent.launched.model : t("agentModel.default");
-    return t(r.model ? "agentModel.notOffered" : "agentModel.effortNotOffered", { model: r.model, effort: r.effort, account: r.account, used });
+    return t(r.model ? "agentModel.notOffered" : "agentModel.effortNotOffered", { model: r.model, effort: effortLabel(r.effort), account: r.account, used });
   }
 
   // source : { info() -> contenu du menu, apply : clé du bouton final, done(choix, bouton) }
@@ -149,8 +150,8 @@ window.agentModel = (() => {
         ...about,
         group(info.account ? t("agentModel.modelsOf", { account: info.account.label }) : t("agentModel.model"), [radio("model", "", fromRole(nameOf(info.role.model)), !wanted.model, pick("model")),
           ...info.models.map((m) => radio("model", m.slug, nameOf(m.slug), wanted.model === m.slug, pick("model")))]),
-        group(t("agentModel.effort"), [radio("effort", "", fromRole(roleEffort), !wanted.effort, pick("effort")),
-          ...efforts.map((x) => radio("effort", x, x, wanted.effort === x, pick("effort")))]),
+        group(t("agentModel.effort"), [radio("effort", "", fromRole(effortLabel(roleEffort)), !wanted.effort, pick("effort")),
+          ...efforts.map((x) => radio("effort", x, effortLabel(x), wanted.effort === x, pick("effort")))]),
         apply,
       );
       const target = [...box.querySelectorAll("button")].find((b) => b.dataset.key === focusKey) || box.querySelector('[aria-checked="true"]');
@@ -233,7 +234,8 @@ window.agentModel = (() => {
     const base = about ? about.role : { model: "", effort: "" };
     const model = (picked && picked.model) || base.model;
     const levels = (about && about.efforts[(picked && picked.model) || ""]) || [];
-    const effort = [picked && picked.effort, base.effort].find((e) => e && levels.includes(e)) || "";
+    const level = [picked && picked.effort, base.effort].find((e) => e && levels.includes(e));
+    const effort = effortLabel(level);
     const known = [model && capital(model), effort].filter(Boolean).join(" · ");
     setLabel(nextButton, picked ? known || t("agentModel.model") : known ? t("agentModel.roleShort", { value: known }) : t("agentModel.model"));
     const byDefault = t("agentModel.default");

@@ -99,6 +99,7 @@
     if (!box) return;
     box.textContent = "";
     for (const e of ENTRIES) {
+      if (e.id === "skills" && !available(e.id)) continue;
       const label = el("label", "settings-check" + (e.sub ? " sub" : ""));
       const cb = el("input");
       cb.type = "checkbox";

@@ -8,6 +8,7 @@ const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
 const { readJson, writeJson } = require("./json-store");
+const { killTree } = require("./platform");
 
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,59}$/; // jamais « - » en tête : ce serait lu comme une option
 const LEVEL = /^[a-z][a-z0-9_-]{0,20}$/;
@@ -17,7 +18,7 @@ const EFFORTS = {
 };
 const ALIASES = ["opus", "sonnet", "haiku", "fable"];
 const ALWAYS = ["default", "best", "opusplan"]; // noms documentés que la liste de Claude ne montre pas
-const DAY = 86400000, RETRY = 60000, TIMEOUT = 15000, MAX_OUT = 8 * 1024 * 1024, MAX_MODELS = 60;
+const DAY = 86400000, RETRY = 60000, TIMEOUT = 15000, SOFT = 500, HARD = 2500, MAX_OUT = 8 * 1024 * 1024, MAX_MODELS = 60;
 
 const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const bare = (engine, model) => (engine === "claude" ? model.replace(/\[1m\]$/, "") : model);
@@ -73,19 +74,28 @@ function levelsFor(list, model) {
 }
 
 // Lance un programme, envoie des lignes JSON et attend la réponse que `pick` reconnaît. null si rien d'utile.
-function ask({ file, args, env, cwd, first, pick }) {
+// live = { procs, closed } : programmes encore ouverts, fermés de force à la fermeture de Billy.
+function ask({ file, args, env, cwd, first, pick, live }) {
+  if (live.closed) return Promise.resolve(null);
   return new Promise((resolve) => {
     let p, buf = "", size = 0, over = false;
     const end = (value) => {
       if (over) return;
       over = true;
       clearTimeout(timer);
-      if (p) { try { p.stdin.end(); } catch (e) {} setTimeout(() => { try { p.kill(); } catch (e) {} }, 500).unref(); }
+      if (p) {
+        try { p.stdin.end(); } catch (e) {}
+        // un programme muet peut ignorer la fin de l'entrée, puis la demande d'arrêt
+        setTimeout(() => { if (live.procs.has(p)) { try { p.kill(); } catch (e) {} } }, SOFT).unref();
+        setTimeout(() => { if (live.procs.delete(p)) killTree(p); }, HARD).unref();
+      }
       resolve(value);
     };
     const timer = setTimeout(() => end(null), TIMEOUT);
     const send = (line) => p.stdin.write(JSON.stringify(line) + "\n");
     try { p = spawn(file, args, { env, cwd, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] }); } catch (e) { return end(null); }
+    if (p.pid) live.procs.add(p);
+    p.on("exit", () => live.procs.delete(p));
     p.on("error", () => end(null));
     p.on("close", () => end(null));
     p.stdin.on("error", () => {});
@@ -107,11 +117,11 @@ function ask({ file, args, env, cwd, first, pick }) {
     send(first);
   });
 }
-const askClaude = (found, env, cwd) => ask({ file: found.file, env, cwd,
+const askClaude = (found, env, cwd, live) => ask({ file: found.file, env, cwd, live,
   args: [...found.prefix, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--safe-mode", "--strict-mcp-config", "--no-session-persistence"],
   first: { type: "control_request", request_id: "models", request: { subtype: "initialize" } },
   pick: (j) => (j.type !== "control_response" ? undefined : (isObject(j.response) && isObject(j.response.response) && j.response.response.models) || null) });
-const askCodex = (found, env, cwd) => ask({ file: found.file, env, cwd, args: [...found.prefix, "app-server"],
+const askCodex = (found, env, cwd, live) => ask({ file: found.file, env, cwd, live, args: [...found.prefix, "app-server"],
   first: { id: 1, method: "initialize", params: { clientInfo: { name: "billy-squad", version: "1" } } },
   pick: (j, send) => {
     if (j.id === 1) { if (j.error) return null; send({ method: "initialized" }); send({ id: 2, method: "model/list", params: { limit: 100 } }); }
@@ -123,6 +133,7 @@ function createModelLists({ dataDir, accounts, findEngine, baseEnv, askers = { c
   const parsed = new Map(), running = new Map(), tried = new Map();
   const logins = new Map(); // id -> { n, at } : dernière connexion, ce qui date d'avant ne vaut plus
   const loginOf = (id) => logins.get(id) || { n: 0, at: 0 };
+  const live = { procs: new Set(), closed: false };
   let saved = null;
   const claudeSaved = () => saved || (saved = readJson(file, {}));
 
@@ -163,7 +174,7 @@ function createModelLists({ dataDir, accounts, findEngine, baseEnv, askers = { c
     const found = findEngine(a.engine), seen = found && (await accounts.list()).find((x) => x.id === id);
     if (!seen || !seen.connected) return; // non connecté : la réponse ne serait pas celle du compte
     const env = { ...baseEnv(), ...(a.dir ? { [a.engine === "claude" ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"]: a.dir } : {}) };
-    const answer = await askers[a.engine](found, env, dataDir);
+    const answer = await askers[a.engine](found, env, dataDir, live);
     if (a.engine === "codex" || n !== loginOf(id).n || !accounts.get(id) || !claudeList(answer).known) return;
     store({ ...claudeSaved(), [id]: { at: now(), models: claudeEntries(answer) } });
   }
@@ -197,7 +208,13 @@ function createModelLists({ dataDir, accounts, findEngine, baseEnv, askers = { c
     if (Object.hasOwn(claudeSaved(), id)) { const { [id]: old, ...rest } = claudeSaved(); store(rest); }
     return refresh(id);
   }
-  return { get, ensure, warm, changed };
+  // Fermeture de Billy : plus aucune demande, rien ne reste ouvert.
+  function stop() {
+    live.closed = true;
+    for (const p of live.procs) killTree(p);
+    live.procs.clear();
+  }
+  return { get, ensure, warm, changed, stop };
 }
 
 module.exports = { createModelLists, codexList, claudeList, unknownList, permits, levelsFor, MODEL, EFFORTS };

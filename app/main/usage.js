@@ -302,4 +302,4 @@ function carryOver(engine, id, from, to) {
   return false;
 }
 
-module.exports = { newLines, carryOver, usageOf, nextConversation, newerCodex, findClaude, findCodex, findCodexById, threadIdOf, readCodexAccountLimits };
+module.exports = { claudeHome, codexHome, newLines, carryOver, usageOf, nextConversation, newerCodex, findClaude, findCodex, findCodexById, threadIdOf, readCodexAccountLimits };

@@ -111,8 +111,10 @@ app.whenReady().then(async () => {
   eq("rien de connu : « Modèle »", [s.text, s.title.split("\n")[0]], ["Modèle", "Modèle et effort : par défaut"]);
   eq("bouton nommé", s.aria, "@chef — Modèle et effort : par défaut");
   await change({ actual: { model: "claude-opus-5-6", name: "Opus 5.6", effort: "high" } });
-  s = await look(); eq("valeurs mesurées", s.text, "Opus 5.6 · high");
+  s = await look(); eq("valeurs mesurées", s.text, "Opus 5.6 · Élevé");
 
+  await change({ actual: { model: "x", name: "Haiku 5.5", effort: "future" } });
+  eq("niveau inconnu affiché brut", (await look()).text, "Haiku 5.5 · future");
   await change({ actual: { model: "x", name: "Haiku 5.5", effort: "" } });
   eq("effort inconnu : juste le modèle", (await look()).text, "Haiku 5.5");
   await change({ actual: { model: "claude-opus-5-6", name: "Opus 5.6", effort: "high" } });
@@ -129,7 +131,7 @@ app.whenReady().then(async () => {
   eq("rien envoyé avant Appliquer", asked, []);
   await key("End"); await key("Space"); await wait(300); s = await look();
   eq("une seule demande", asked, [[{ model: "opus", effort: "max" }, false]]);
-  eq("affiché, focus au bouton", [s.text, s.focus, s.menu], ["Opus · max", "bouton", false]);
+  eq("affiché, focus au bouton", [s.text, s.focus, s.menu], ["Opus · Maximum", "bouton", false]);
   await key("Space"); await wait(200); await key("Tab"); s = await look();
   check("Tab ferme et avance", !s.menu && s.focus !== "bouton", s);
 
@@ -164,7 +166,7 @@ app.whenReady().then(async () => {
   let h = await heads(); check("4 tuiles : boutons dans la tuile", h.every((x) => x.ok), h); await shot("modele-4");
   win.setContentSize(900, 600); await wait(600);
   h = await heads(); console.log("   en-têtes étroits " + JSON.stringify(h)); check("étroit : boutons dans la tuile", h.every((x) => x.ok), h);
-  check("texte coupé, infobulle complète", (await look()).title.includes("très long 5.6, effort medium") && await js(`(() => { const x = document.querySelector(".tile .agent-model-text"); return x.scrollWidth > x.clientWidth; })()`), null);
+  check("texte coupé, infobulle complète", (await look()).title.includes("très long 5.6, effort Moyen") && await js(`(() => { const x = document.querySelector(".tile .agent-model-text"); return x.scrollWidth > x.clientWidth; })()`), null);
   await js(`document.querySelector("${B}").click()`); await wait(250); s = await look(); check("étroit : menu entier", s.inside, s); await shot("modele-etroit"); await key("Escape");
   win.webContents.setZoomFactor(2); await wait(600);
   h = await heads(); check("zoom 200 % : boutons dans la tuile", h.every((x) => x.ok), h);
@@ -186,12 +188,12 @@ app.whenReady().then(async () => {
   await select("role", "dev"); await select("engine", "claude");
   eq("départ : réglage du rôle", await nextText(), "Sonnet (rôle)");
   await click(await center(N)); s = await look(); check("barre : menu entier", s.menu && s.inside, s); await shot("barre-menu"); await key("Escape");
-  await pick("model:opus", "effort:max", "apply"); eq("choix affiché", await nextText(), "Opus · max"); await shot("barre-choix");
+  await pick("model:opus", "effort:max", "apply"); eq("choix affiché", await nextText(), "Opus · Maximum"); await shot("barre-choix");
   await select("engine", "codex"); eq("autre assistant : choix effacé", await nextText(), "Modèle");
   await pick("model:gpt-a", "effort:ultra", "apply"); await pick("model:"); eq("autre modèle : effort retiré", (await look()).items.at(-1) + (await look()).items.find((x) => x.startsWith("*effort")), "apply*effort:"); await key("Escape");
   await select("engine", "claude"); await pick("model:opus", "effort:max", "apply");
   openFails = true; await js(`document.querySelector("#open").click()`); await wait(400);
-  eq("échec : choix gardé", [opened.at(-1).choice, await nextText()], [{ model: "opus", effort: "max" }, "Opus · max"]);
+  eq("échec : choix gardé", [opened.at(-1).choice, await nextText()], [{ model: "opus", effort: "max" }, "Opus · Maximum"]);
   openFails = false; await js(`document.querySelector("#error-actions button, #error button").click()`); await wait(600);
   eq("Réessayer : même choix, puis réglage du rôle", [opened.length, opened.at(-1).choice, await nextText()], [2, { model: "opus", effort: "max" }, "Sonnet (rôle)"]);
   const bar = () => js(`(() => { const h = document.querySelector("header"), out = [...h.querySelectorAll("button, select")].filter((b) => b.offsetWidth).filter((b) => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth + 1; }).map((b) => b.id); return { out, h: h.offsetHeight, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
@@ -211,7 +213,7 @@ app.whenReady().then(async () => {
   const none = { model: "", effort: "" }, notes = () => js(`[...document.querySelectorAll(".agent-model-menu .agent-model-note, .agent-model-menu .agent-model-title")].map((x) => x.textContent)`);
   choicesFor = { known: false, models: [], efforts: { "": ["low"] }, role: none, roleRefused: "", chosen: none, account: { id: "codex-neuf", label: "Neuf" } };
   await pick(); let seen = await notes();
-  check("Codex inconnu : dit, aucun modèle d'un autre compte", seen[0].startsWith("Liste des modèles pas encore connue") && seen[1] === "Modèles du compte « Neuf »" && (await look()).items.filter((x) => x.includes("model:")).length === 1, seen);
+  check("Codex inconnu : dit, aucun modèle d'un autre compte", seen[0] === "La liste des modèles n’est pas encore disponible. Vérifie que ce compte Codex est connecté." && seen[1] === "Modèles du compte « Neuf »" && (await look()).items.filter((x) => x.includes("model:")).length === 1, seen);
   await shot("compte-inconnu"); await key("Escape");
   choicesFor = { ...choicesFor, known: true, models: [{ slug: "luna", display_name: "GPT-Luna" }], efforts: { "": ["low"], luna: ["low", "max"] }, roleRefused: "gpt-astra" };
   await pick(); seen = await notes(); check("modèle du rôle non proposé : dit", seen[0].includes("gpt-astra"), seen); await shot("compte-role"); await key("Escape");
@@ -219,12 +221,67 @@ app.whenReady().then(async () => {
   await change({ refused, launched: none, actual: null });
   emit("agents:modelRefused", { id: agents[0].id, name: "chef", launched: "", ...refused }); emit("agents:modelRefused", { id: "x", name: "web", launched: "", model: "fable", effort: "", account: "Petit", used: "Opus 5.6" }); await wait(300);
   const alert = await js(`document.querySelector("#error").hidden ? "" : document.querySelector("#error-text").textContent`);
-  check("refus : les deux agents annoncés", alert.includes("@chef : gpt-astra n’est pas proposé au compte « Petit »") && alert.includes("@web") && alert.includes("Opus 5.6"), alert);
+  check("refus : les deux agents annoncés", alert.includes("@chef : gpt-astra n’est pas disponible sur le compte « Petit ». Modèle utilisé : par défaut.") && alert.includes("@web : L’agent utilise Opus 5.6 à la place de fable."), alert);
   check("refus : bouton marqué et expliqué", await js(`(() => { const b = document.querySelector("${B}"); return b.classList.contains("agent-model-warn") && b.title.includes("Petit") && b.getAttribute("aria-label").includes("Petit"); })()`), await look());
   await shot("compte-refus");
   // réglages de rôle : efforts du modèle choisi
   await js(`document.querySelector("#error").hidden = true; document.querySelector("#roles-btn").click()`); await wait(600);
   const levels = await js(`[...document.querySelectorAll("#roles-table tr")].at(-1).cells[2].querySelectorAll("select")[1].innerText`);
-  check("rôle : efforts du modèle du compte (ultra compris)", levels.includes("ultra") && (await js(`document.querySelector("#roles").innerText`)).includes("comptes du projet ouvert"), levels); await shot("compte-roles");
+  check("rôle : efforts du modèle du compte (ultra compris)", levels.includes("Ultra élevé") && (await js(`document.querySelector("#roles").innerText`)).includes("Cette liste dépend des comptes du projet."), levels); await shot("compte-roles");
+  await js('document.querySelector("#roles-close").click()');
+  win.setContentSize(900, 600);
+  win.webContents.setZoomFactor(2);
+  choicesFor = { ...choicesFor, role: { model: "", effort: "xhigh" }, efforts: { "": ["low", "medium", "high", "xhigh", "max", "ultra", "future"] } };
+  await select("engine", "claude");
+  const effortOptions = () => js(`[...document.querySelectorAll('.agent-model-menu [data-key^="effort:"] > span:last-child')].map(n => n.textContent)`);
+  await pick();
+  eq("création FR : six niveaux et valeur inconnue", (await effortOptions()).slice(1), ["Faible", "Moyen", "Élevé", "Très élevé", "Maximum", "Ultra élevé", "future"]);
+  check("création FR : niveau du rôle, menu à 200 %", (await effortOptions())[0].includes("Très élevé") && (await look()).inside, await effortOptions());
+  const showEfforts = async (language) => {
+    await js(`(() => {
+      const field = document.querySelector('[data-key="effort:xhigh"]');
+      field.focus();
+      field.scrollIntoView({ block: "center" });
+    })()`);
+    check("six niveaux visibles à 200 % " + language, await js(`(() => {
+      const box = document.querySelector(".agent-model-menu").getBoundingClientRect();
+      return [...document.querySelectorAll('.agent-model-menu [data-key^="effort:"]')].slice(1, 7).every(item => {
+        const rect = item.getBoundingClientRect();
+        return rect.top >= box.top && rect.bottom <= box.bottom && item.scrollWidth <= item.clientWidth;
+      });
+    })()`), null);
+    await shot("efforts-" + language + "-900x600-200");
+  };
+  await showEfforts("fr");
+  await key("Escape");
+  await js('window.squad.settings.set("language", "en")');
+  await wait(400);
+  await pick();
+  eq("création EN : six niveaux et valeur inconnue", (await effortOptions()).slice(1), ["Low", "Medium", "High", "Very high", "Maximum", "Ultra high", "future"]);
+  check("création EN : niveau du rôle, menu à 200 %", (await effortOptions())[0].includes("Very high") && (await look()).inside, await effortOptions());
+  await showEfforts("en");
+  await key("Escape");
+  for (const language of ["fr", "en"]) {
+    await js(`window.squad.settings.set("language", "${language}")`);
+    await wait(400);
+    await js('document.querySelector("#roles-btn").click()');
+    await wait(400);
+    const roleEffort = await js(`(() => {
+      const field = [...document.querySelectorAll("#roles-table tr")].at(-1).cells[2].querySelectorAll("select")[1];
+      field.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const rect = field.getBoundingClientRect();
+      return { displayed: field.selectedOptions[0].text, value: field.value, visible: rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight };
+    })()`);
+    eq("rôles à 200 % " + language, roleEffort, { displayed: language === "fr" ? "Ultra élevé" : "Ultra high", value: "ultra", visible: true });
+    await js('document.querySelector("#roles-close").click()');
+    await js('document.querySelector("#settings-btn").click()');
+    await wait(400);
+    check("paramètres " + language + " : entrée Skills absente", await js(`document.querySelector("#settings-dialog").open && ![...document.querySelectorAll("#set-menu label")].some(n => n.textContent.includes(t("header.skills")))`), null);
+    await js('document.querySelector("#settings-dialog").close()');
+    await js('document.querySelector("#catalog-btn").click()');
+    await wait(250);
+    check("catalogue " + language + " : ajout de MCP visible, ajout de skill masqué", await js(`document.querySelector("#catalog-add-mcp").getClientRects().length > 0 && !document.querySelector("#catalog-add-skill").getClientRects().length`), null);
+    await js('document.querySelector("#catalog-close").click()');
+  }
   console.log(failed ? failed + " échec(s)" : "Tout est bon");
 }).catch((e) => { failed++; console.error(e); }).finally(() => { win.destroy(); try { fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5 }); } catch (e) { console.log("à effacer :", userData); } process.exit(failed ? 1 : 0); });

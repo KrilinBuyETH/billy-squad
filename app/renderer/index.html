@@ -11,8 +11,10 @@
   <link rel="stylesheet" href="settings.css">
   <link rel="stylesheet" href="brain.css">
   <link rel="stylesheet" href="agent-model.css">
+  <link rel="stylesheet" href="terminal-links.css">
   <link rel="stylesheet" href="relay.css">
   <link rel="stylesheet" href="team.css">
+  <link rel="stylesheet" href="search.css">
 </head>
 <body class="apple">
   <header>
@@ -24,6 +26,7 @@
     </div>
 
     <button id="team-btn" class="btn" type="button" aria-haspopup="dialog" aria-controls="team-dialog"><span data-i18n="team.title">Mon équipe</span><span id="team-count">0</span></button>
+    <button id="search-btn" class="btn" type="button" aria-haspopup="dialog" aria-controls="search-dialog" data-i18n="search.open">Rechercher</button>
     <div id="project-actions" class="group"></div>
     <button id="view-toggle" class="btn small" type="button" data-i18n-title="view.hint" title="Grille / Onglets">▦</button>
     <button id="arrange" class="btn small" data-i18n="header.arrange" data-i18n-title="header.arrangeHint" title="Range les fenêtres en grille" hidden>▦ Réorganiser</button>
@@ -252,7 +255,7 @@
         <label><span data-i18n="catalog.role">Rôle</span> <select id="catalog-role"></select></label>
         <span id="catalog-project" class="muted"></span>
         <button id="catalog-add-mcp" class="btn" data-i18n="catalog.addMcp">＋ Ajouter un MCP</button>
-        <button id="catalog-add-skill" class="btn" data-i18n="catalog.addSkill">＋ Ajouter un skill</button>
+        <button id="catalog-add-skill" class="btn" data-i18n="catalog.addSkill" hidden>＋ Ajouter un skill</button>
         <button id="catalog-close" class="btn" data-i18n="catalog.close">Fermer</button>
       </div>
       <div class="muted skills-hint"><span data-i18n="catalog.hint">Un MCP ajouté lance un programme sur ton PC : relis-le avant de l'approuver. Un skill GitHub se télécharge, se relit, puis s'active (écran Skills).</span> <span id="catalog-note"></span></div>
@@ -434,12 +437,61 @@
     </section>
   </dialog>
 
+  <dialog id="search-dialog" aria-labelledby="search-title">
+    <div class="search-bar">
+      <h2 id="search-title" data-i18n="search.title">Rechercher dans les conversations</h2>
+      <button id="search-close" class="btn" type="button" data-i18n="common.close">Fermer</button>
+    </div>
+
+    <div id="search-list-view">
+      <p class="search-privacy muted" data-i18n="search.privacy">Tout reste sur ton ordinateur.</p>
+      <form id="search-form" role="search" aria-labelledby="search-title">
+        <label class="search-field">
+          <span data-i18n="search.query">Mot ou expression</span>
+          <input id="search-query" type="search" maxlength="200" autocomplete="off" autofocus required>
+        </label>
+        <div class="search-filters">
+          <label class="search-field">
+            <span data-i18n="search.project">Projet</span>
+            <select id="search-project">
+              <option value="" data-i18n="search.allProjects">Tous les projets</option>
+            </select>
+          </label>
+          <label class="search-field">
+            <span data-i18n="search.agent">Agent</span>
+            <select id="search-agent">
+              <option value="" data-i18n="search.allAgents">Tous les agents</option>
+            </select>
+          </label>
+        </div>
+        <div class="search-actions">
+          <button id="search-submit" class="btn primary" type="submit" data-i18n="search.submit">Rechercher</button>
+          <button id="search-stop" class="btn" type="button" data-i18n="search.stop" hidden>Arrêter</button>
+        </div>
+      </form>
+      <p id="search-status" class="search-status muted" role="status" aria-atomic="true"></p>
+      <ol id="search-results" class="search-results" role="list"></ol>
+    </div>
+
+    <section id="search-passage" aria-labelledby="search-passage-title" hidden>
+      <div class="search-actions">
+        <button id="search-back" class="btn" type="button" data-i18n="search.back">Retour aux résultats</button>
+        <button id="search-terminal" class="btn" type="button" data-i18n="search.terminal" hidden>Voir le terminal</button>
+      </div>
+      <h3 id="search-passage-title" tabindex="-1" data-i18n="search.passage">Passage de la conversation</h3>
+      <p id="search-passage-meta" class="search-meta"></p>
+      <p id="search-passage-status" class="search-status muted" role="status" aria-atomic="true"></p>
+      <div id="search-context" class="search-context"></div>
+    </section>
+  </dialog>
+
   <script src="i18n.js"></script>
   <script src="terminal-theme.js"></script>
   <script src="terminal-links.js"></script>
   <script src="agent-model.js"></script>
   <script src="app.js"></script>
   <script src="team.js"></script>
+  <script src="search.js"></script>
   <script src="data-notice.js"></script>
   <script src="usage.js"></script>
   <script src="roles.js"></script>

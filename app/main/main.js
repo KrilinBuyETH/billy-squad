@@ -123,6 +123,12 @@ const lessons = require("./lessons").createLessons(path.join(process.env.SQUAD_R
 const modelLists = require("./model-lists").createModelLists({ dataDir: app.getPath("userData"), accounts, findEngine: require("./launch").findEngine, baseEnv: require("./launch").baseEnv });
 const warming = { done: null }; // listes de modèles demandées au démarrage
 const agents = createAgents({ modelLists, onAttention, onFinished, accounts, roles, settings, services, library, links, lessons, connectors, projectsRoot: process.env.SQUAD_ROOT || path.join(app.getPath("documents"), "ClaudeSquad"), configDir: path.join(app.getPath("userData"), "mcp"), dataDir: app.getPath("userData"), emit });
+// recherche dans les conversations : lecture seule, sur cet ordinateur
+const search = require("./search").createSearch({ scope: agents.searchScope, openAs: agents.openAs, emit });
+for (const name of ["start", "cancel", "read", "close"]) ipcMain.handle("search:" + name, (e, ...args) => {
+  if (!win || win.isDestroyed() || e.senderFrame !== win.webContents.mainFrame) throw new Error("refusé"); // seulement notre page
+  return search[name](...args);
+});
 require("../skills/ipc").init({ ipcMain, dataDir: app.getPath("userData") });
 // catalogue skills + MCP : une demande d agent passe toujours par une boite de confirmation du joueur
 const catalog = require("./catalog").createCatalog({
@@ -371,4 +377,4 @@ app.whenReady().then(async () => {
   setTimeout(() => { if (settings.prefs().checkUpdatesOnStartup) updater.check(); }, 10000);
 });
 app.on("window-all-closed", () => app.quit());
-app.on("before-quit", () => agents.stop());
+app.on("before-quit", () => { search.close(); modelLists.stop(); agents.stop(); });

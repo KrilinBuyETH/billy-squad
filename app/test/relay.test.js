@@ -218,7 +218,7 @@ test("passation puis conversation neuve : chef et deux agents du même rôle, me
   await until(() => procs.length === 6);
   const copies = [];
   for (const o of s.opened) {
-    const p = procs.slice(3).find((x) => x.args.some((y) => y.includes("mcp") && y.includes(o.name)) || x === procs[3 + s.opened.indexOf(o)]);
+    const p = procs.slice(3).find((x) => arg(x, "--session-id") === s.member(o.name).sessionId); // par sa conversation : « dev » se trouve aussi dans « dev-2 », et l'ordre des bascules varie
     assert.deepEqual([arg(p, "--resume"), arg(p, "--model"), arg(p, "--effort")], [null, "opus", "high"]);
     assert.notEqual(arg(p, "--session-id"), o.session);
     assert.equal(p.env.CLAUDE_CONFIG_DIR, s.accounts.get(s.b).dir);
@@ -232,7 +232,7 @@ test("passation puis conversation neuve : chef et deux agents du même rôle, me
     hooks.onConnected(peers[o.name]);
     assert.ok(fs.existsSync(path.join(s.dir, "claude", "projects", "p", o.session + ".jsonl")), "ancienne conversation gardée");
   }
-  assert.deepEqual(killed, s.opened.map((o) => o.proc));
+  assert.equal(killed.length, 3); assert.ok(s.opened.every((o) => killed.includes(o.proc)));
   await until(() => procs.slice(3).every((p) => p.writes.some((w) => w.includes("message en attente"))));
   assert.ok(procs.slice(3).every((p) => p.writes[0].includes("Lis ta passation")), "passation lue avant le reste");
   assert.equal(new Set(copies).size, 3);

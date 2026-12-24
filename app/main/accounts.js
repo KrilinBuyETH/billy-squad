@@ -229,7 +229,9 @@ function createAccounts({ dataDir, emit = () => {}, pty = null, findEngine = nul
   // dossiers de config de tous les comptes d'un assistant (null = Principal)
   const homes = (engine) => [null, ...read().accounts.filter((a) => a.engine === engine).map((a) => a.dir)];
 
-  return { homes, list, codexQuotas, claudeQuotas, claudeQuotaFile, add, rename, remove, login, setProject, projectAccounts, resolve, valid, isLogin, write: write_, resize, close, get };
+  const labels = (engine) => all().filter((a) => a.engine === engine).map((a) => ({ dir: a.dir, label: a.label }));
+
+  return { homes, labels, list, codexQuotas, claudeQuotas, claudeQuotaFile, add, rename, remove, login, setProject, projectAccounts, resolve, valid, isLogin, write: write_, resize, close, get };
 }
 
 module.exports = { createAccounts, COPIED, principalId };

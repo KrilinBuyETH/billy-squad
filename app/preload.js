@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld("squad", {
     status: call("team:status"), onStatus: on("team:changed"), reply: call("team:reply"),
     list: call("team:list"), readIssue: call("team:readIssue"), save: call("team:save"), rename: call("team:rename"), remove: call("team:remove"), plan: call("team:plan"), launch: call("team:launch"),
   },
+  search: { start: call("search:start"), cancel: call("search:cancel"), read: call("search:read"), close: call("search:close"), onUpdate: on("search:update") },
   relay: { list: call("relay:list"), start: call("relay:start"), full: call("relay:full"), cancel: call("relay:cancel"), dismiss: call("relay:dismiss"), onChange: on("relay:changed") },
   projects: {
     list: call("projects:list"), rename: call("projects:rename"), create: call("projects:create"), createNoFolder: call("projects:createNoFolder"), resume: call("projects:resume"),

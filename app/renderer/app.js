@@ -231,8 +231,8 @@ function createTile(agent) {
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(body);
-  const unbindLinks = attachTerminalLinks(term, body, agent.id);
-  if (term.textarea) term.textarea.setAttribute("aria-keyshortcuts", "F6");
+  const unbindLinks = attachTerminalLinks(term, body, agent.id, close);
+  if (term.textarea) term.textarea.setAttribute("aria-keyshortcuts", "F6 F7");
   term.onData((data) => window.squad.term.write(agent.id, data));
   term.attachCustomKeyEventHandler((e) => {
     // Avant les exceptions de plateforme, y compris au relâchement.

@@ -5,7 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
 const { Terminal } = require("@xterm/headless");
-const { findLinks, pickLinks, readLine } = require("../renderer/terminal-links");
+const { findLinks, pickLinks, readLine, visibleLinks } = require("../renderer/terminal-links");
 const { createTerminalLinks } = require("../main/terminal-links");
 const { tempDir } = require("./helpers");
 
@@ -56,6 +56,52 @@ test("lignes coupées par le terminal recollées, caractères larges compris", a
     assert.equal(line.cells[link.end - 1].y, 5);
   }
   assert.equal(readLine(term.buffer.active, 1).text.trim(), "avant");
+  term.dispose();
+});
+
+test("liste clavier : zone visible, chemins vérifiés et destination OSC prioritaire", async () => {
+  const term = new Terminal({ cols: 32, rows: 4, allowProposedApi: true });
+  const url = "https://example.test/a-long-wrapped-link";
+  await new Promise((done) => term.write([
+    "https://old.test", url, "./exists ./missing", "https://label.test", "./exists", "",
+  ].join("\r\n"), done));
+  term.scrollToLine(2); // la première case visible continue le lien au-dessus
+  const osc = (y) => y === 5 ? [{
+    text: "https://actual.test",
+    shown: "https://label.test",
+    range: { start: { x: 1, y }, end: { x: 18, y } },
+  }] : [];
+  const checked = [];
+  const links = await visibleLinks(term, osc, async (batch) => {
+    checked.push(batch);
+    return batch.map((target) => target === "./exists" ? "file" : null);
+  }, new AbortController().signal);
+  assert.deepEqual(checked, [["./exists", "./missing"]]);
+  assert.deepEqual(links.map(({ target, shown }) => [target, shown]), [
+    [url, url], ["./exists", "./exists"], ["https://actual.test", "https://label.test"],
+  ]);
+  term.dispose();
+});
+
+test("liste clavier : validation des chemins par groupes compatibles avec IPC et arrêt à la fermeture", async () => {
+  const term = new Terminal({ cols: 20, rows: 70, allowProposedApi: true });
+  await new Promise((done) => term.write(Array.from({ length: 68 }, (_, i) => "./file" + i).join("\r\n"), done));
+  const resolvePaths = async (batch) => batch.map(() => "file");
+  const calls = [];
+  const links = await visibleLinks(term, () => [], async (batch) => {
+    calls.push(batch.length);
+    return resolvePaths(batch);
+  }, new AbortController().signal);
+  assert.deepEqual(calls, [64, 4]);
+  assert.equal(links.length, 68);
+
+  const controller = new AbortController();
+  const stopped = await visibleLinks(term, () => [], async (batch) => {
+    assert.equal(batch.length, 64);
+    controller.abort();
+    return resolvePaths(batch);
+  }, controller.signal);
+  assert.deepEqual(stopped, []);
   term.dispose();
 });
 

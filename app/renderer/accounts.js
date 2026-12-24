@@ -420,8 +420,8 @@ if (typeof window !== "undefined") (() => {
     term.loadAddon(fit);
     box.showModal();
     term.open(host);
-    const unbindLinks = attachTerminalLinks(term, host, termId);
-    if (term.textarea) term.textarea.setAttribute("aria-keyshortcuts", "F6");
+    const unbindLinks = attachTerminalLinks(term, host, termId, $("login-close"));
+    if (term.textarea) term.textarea.setAttribute("aria-keyshortcuts", "F6 F7");
     term.attachCustomKeyEventHandler((e) => {
       if (e.key !== "F6" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return true;
       e.preventDefault();

@@ -125,8 +125,13 @@ if (typeof window !== "undefined") (() => {
     select.title = t("roles.effort");
     select.setAttribute("aria-label", t("roles.effort"));
     select.add(new Option(t("roles.effortDefault"), ""));
-    for (const effort of options) select.add(new Option(effort, effort));
-    select.value = options.includes(value) ? value : "";
+    for (const effort of options) select.add(new Option(effortLabel(effort), effort));
+    if (value && !options.includes(value)) {
+      const unavailable = new Option(effortLabel(value), value);
+      unavailable.disabled = true;
+      select.add(unavailable);
+    }
+    select.value = value || "";
     select.onchange = async () => {
       try {
         await effortApi.set(role.id, engine, select.value, projectDir);

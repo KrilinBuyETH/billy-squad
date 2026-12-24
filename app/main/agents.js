@@ -12,7 +12,7 @@ const { hasDialog, createAttention } = require("./attention");
 const { composerText, inComposer, readComposer } = require("./composer");
 const { clearDue, nudgeDue, taskDoneOk } = require("./clear");
 const { buildLaunch } = require("./launch");
-const { usageOf, nextConversation, newerCodex, findClaude, findCodex, findCodexById, threadIdOf, carryOver } = require("./usage");
+const { claudeHome, codexHome, usageOf, nextConversation, newerCodex, findClaude, findCodex, findCodexById, threadIdOf, carryOver } = require("./usage");
 const { createProjects } = require("./projects");
 const { cleanChoice, settle, otherModel, checkChoice, choiceInfo, readClaudeActual, readCodexActual } = require("./agent-model");
 const { unknownList, permits } = require("./model-lists");
@@ -157,6 +157,23 @@ function createAgents({ onAttention = () => {}, onFinished = () => {}, accounts 
       };
     }));
   }
+  // Recherche dans les conversations (search.js) : projets visibles et archivés, tous les comptes.
+  function searchScope() {
+    const list = projects ? distinct(allProjects().concat(projects.archivedList()).map((p) => ({ ...p, name: projects.displayName(p.dir) }))) : [];
+    const idOf = (m) => (m.engine === "claude" ? m.sessionId : m.threadId);
+    const homesOf = (engine, homeDir) => (accounts ? accounts.labels(engine) : [{ dir: null, label: "Principal" }]).map((h) => ({ engine, dir: path.resolve(homeDir(h.dir)), label: h.label }));
+    return {
+      homes: [...homesOf("claude", claudeHome), ...homesOf("codex", codexHome)],
+      projects: list.map((p) => ({
+        dir: p.dir, name: p.name, cwd: p.noFolder ? p.workDir : p.dir, sub: p.noFolder ? p.sub : null,
+        members: Object.fromEntries(p.members.flatMap((m) => [[m.before && m.before.id, m.name], [idOf(m), m.name]]).filter((x) => x[0])),
+        own: p.members.filter((m) => !m.imported).flatMap((m) => [m.before && m.before.id, idOf(m)]).filter(Boolean), // importée : peut dater d'avant Billy, preuve à chercher
+      })),
+      names: [...new Set([...list.flatMap((p) => p.members.map((m) => m.name)), ...[...agents.values()].map((a) => a.name), ...(roles ? roles.list().map((r) => r.id) : [])])],
+    };
+  }
+  const openAs = (engine, id) => ([...agents.values()].find((a) => a.engine === engine && (engine === "claude" ? a.sessionId : a.threadId) === id) || {}).id || null;
+
   function projectsChanged() { if (projects) emit("projects:changed", projectList()); }
 
   // seules les équipes « normales » (une par projet) sont mémorisées
@@ -1096,7 +1113,7 @@ function createAgents({ onAttention = () => {}, onFinished = () => {}, accounts 
     bus.stop();
   }
 
-  return { listsFor: (engine, accountId, dir) => ensureLists([accountFor(engine, accountId, dir).id]), renameProject: (dir, value) => { if (!projects) throw new Error(t("errors.agents.projectsUnavailable")); projects.rename(dir, value); return projectList(); }, setCatalog: (c) => { catalogApi = c; }, relaunchWhenIdle, relay, teams, teamStatus, reply, modelChoices, modelInfo, setModel, setAccount, openWhenReady, setAccountWhenReady, resumeWhenReady, staleIn, usesAccount, start: () => bus.start(), createNoFolder, folderOf, open, restart, resume, projectList, forgetProject, archiveProject, restoreProject, hideProject, archiveMember, touchProject, list, usage, write, resize, kill, stop,
+  return { listsFor: (engine, accountId, dir) => ensureLists([accountFor(engine, accountId, dir).id]), renameProject: (dir, value) => { if (!projects) throw new Error(t("errors.agents.projectsUnavailable")); projects.rename(dir, value); return projectList(); }, setCatalog: (c) => { catalogApi = c; }, relaunchWhenIdle, relay, teams, teamStatus, reply, modelChoices, modelInfo, setModel, setAccount, openWhenReady, setAccountWhenReady, resumeWhenReady, staleIn, usesAccount, start: () => bus.start(), createNoFolder, folderOf, searchScope, openAs, open, restart, resume, projectList, forgetProject, archiveProject, restoreProject, hideProject, archiveMember, touchProject, list, usage, write, resize, kill, stop,
     pause, unpause, stopAgent: (id) => kill(id, { forget: false }), pauseProject, stopProject };
 }
 

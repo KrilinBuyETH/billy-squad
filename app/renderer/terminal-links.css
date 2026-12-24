@@ -1,0 +1,44 @@
+.term-links-trigger {
+  flex: 0 0 auto;
+  min-inline-size: 24px;
+  min-block-size: 24px;
+  padding: 2px 4px;
+}
+
+.term-links-dialog {
+  box-sizing: border-box;
+  inline-size: min(32rem, calc(100vw - 24px));
+  max-inline-size: calc(100vw - 24px);
+  max-block-size: calc(100vh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.term-links-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 1.15rem;
+}
+
+.term-links-dialog ul {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.term-links-dialog li + li {
+  margin-block-start: 6px;
+}
+
+.term-links-dialog li button {
+  inline-size: 100%;
+  min-block-size: 24px;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.term-links-dialog [role="status"]:empty {
+  margin: 0;
+}

@@ -5,6 +5,12 @@
   const api = window.squad && window.squad.skills;
   if (!api) return; // le principal ne l'expose pas encore : le bouton reste caché
 
+  // Skills débranchés : leurs commandes restent masquées tant que cet écran est désactivé.
+  const SKILLS_UI = false;
+  $("skills-btn").hidden = !SKILLS_UI;
+  $("catalog-add-skill").hidden = !SKILLS_UI;
+  if (!SKILLS_UI) return;
+
   const panel = $("skills");
   let all = [];
   let sources = [];
@@ -12,11 +18,6 @@
   let current = ""; // dépôt affiché ("" = actifs pour ce rôle)
   let reading = null;
   let busy = false;
-
-  // Skills débranchés (décision) : l'écran et son bouton restent dans le code, cachés. Remettre false pour réactiver.
-  const SKILLS_UI = false;
-  $("skills-btn").hidden = !SKILLS_UI;
-  if (!SKILLS_UI) return;
 
   async function refresh() {
     [sources, all] = await Promise.all([api.sources(), api.list()]);

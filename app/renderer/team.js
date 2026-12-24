@@ -393,11 +393,11 @@
         }
         if (plan.hidden && !opening) return;
         reconcile(members, data.agents, a => a.key, () => el("div", "team-member"), (node, a) => {
-          const signature = JSON.stringify([a, choices[a.key]?.account]);
+          const signature = JSON.stringify([a, choices[a.key]?.account, currentLanguage()]);
           if (node.signature === signature) return;
           node.signature = signature;
           const hadFocus = node.contains(document.activeElement);
-          const config = [label(a.name), roleName(a.role), engineName(a.engine), a.model, a.effort, a.accountLabel || t("accounts.projectAccount")];
+          const config = [label(a.name), roleName(a.role), engineName(a.engine), a.model, effortLabel(a.effort), a.accountLabel || t("accounts.projectAccount")];
           node.replaceChildren(el("span", "", config.filter(Boolean).join(" · ")));
           if (a.open) return node.append(el("span", "team-state", tr("already")));
           if (hadFocus) {
@@ -479,7 +479,7 @@
         picker("model", t("agentModel.model"), [["", t("agentModel.default")], ...info.models.map(m => [m.slug, m.display_name])]);
       } else {
         const levels = info.efforts[agent.model] || [];
-        picker("effort", t("agentModel.effort"), [["", t("agentModel.default")], ...levels.map(x => [x, x])]);
+        picker("effort", t("agentModel.effort"), [["", t("agentModel.default")], ...levels.map(x => [x, effortLabel(x)])]);
       }
     }
   }
@@ -530,7 +530,10 @@
     $("team-create").replaceChildren();
   });
   document.addEventListener("squad:view", refresh);
-  document.addEventListener("squad:lang", refresh);
+  document.addEventListener("squad:lang", () => {
+    refresh();
+    for (const row of $("team-list").children) row.check();
+  });
 
   api.onStatus(items => {
     revision++;

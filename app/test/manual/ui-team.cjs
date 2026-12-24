@@ -11,7 +11,7 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), "billy-ui-team-"));
 app.setPath("userData", temp);
 
 const dev = { key: "dev", name: "dev", role: "dev", engine: "codex", open: true, problems: [] };
-const qa = { key: "qa", name: "qa", role: "test", engine: "claude", open: false, problems: [] };
+const qa = { key: "qa", name: "qa", role: "test", engine: "claude", model: "model", effort: "xhigh", open: false, problems: [] };
 const launches = [];
 const modelAccounts = [];
 let online = true;
@@ -30,12 +30,12 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const answers = {
   "project:current": () => "/Projet/Essai",
   "settings:get": () => ({ language: "fr", systemLocale: "fr", viewMode: "grid", menuHidden: [] }),
-  "i18n:load": () => ({ fr: require("../../renderer/i18n/fr.json"), lang: {} }),
+  "i18n:load": lang => ({ fr: require("../../renderer/i18n/fr.json"), lang: require("../../renderer/i18n/" + lang + ".json") }),
   "roles:list": () => [{ id: "dev", label: "Dev" }, { id: "test", label: "Test" }],
   "engines:list": () => [{ id: "claude", label: "Claude", installed: true }, { id: "codex", label: "Codex", installed: true }],
   "agents:modelChoices": (role, engine, dir, account) => {
     modelAccounts.push(account);
-    return { models: [{ slug: "model", display_name: "Modèle" }], efforts: {} };
+    return { models: [{ slug: "model", display_name: "Modèle" }], efforts: { model: ["xhigh", "ultra", "future"] } };
   },
   "accounts:list": () => [{ id: "pro", engine: "claude", label: "Pro", connected: true }],
   "team:status": () => [question("A"), permission],
@@ -51,7 +51,9 @@ const answers = {
     const member = { ...agents[1] };
     if (id === "compte" && !choices.qa?.account) member.problems = ["account"];
     if (id === "réglage") {
-      member.problems = ["model"];
+      member.skip = choices.qa?.skip;
+      if (choices.qa?.effort) member.effort = choices.qa.effort;
+      member.problems = ["effort"];
       member.account = "perso";
     }
     if (id === "modèles") {
@@ -94,7 +96,7 @@ app.whenReady().then(async () => {
     window.openButton = id => saved(id)?.querySelector(".team-line .primary");
     document.querySelector("#team-btn").click()`);
   await until('openButton("ouverte")?.disabled');
-  assert.equal(await js('openButton("ouverte").textContent'), "Déjà ouverte");
+  assert.equal(await js('openButton("ouverte").textContent'), "Équipe déjà ouverte");
   assert.equal(await js('openButton("simple").textContent'), "Ouvrir l’équipe");
   await js('openButton("simple").click(); openButton("simple").click()');
   await until('openButton("simple").disabled');
@@ -175,7 +177,7 @@ app.whenReady().then(async () => {
   assert(await js('document.querySelector("#team-unsaved").hidden'));
   damaged = "copyFailed";
   await reopen();
-  await until('document.querySelector("#team-alert").textContent.includes("copie de secours")');
+  await until('document.querySelector("#team-alert").textContent.includes("Billy n’a pas pu lire ni sauvegarder le fichier des équipes.")');
   assert(await js('document.querySelector("#team-unsaved").hidden && !document.querySelector("#team-dialog").innerText.includes("une copie a été gardée")'));
   damaged = false;
   empty = true;
@@ -186,6 +188,34 @@ app.whenReady().then(async () => {
   await reopen();
   await until('openButton("ouverte")?.disabled');
   assert(await js('!document.querySelector("#team-dialog").innerText.includes("Équipes illisibles")'));
+  await js('openButton("réglage").click()');
+  await until('saved("réglage").querySelector("select")?.options.length === 5');
+  win.webContents.setZoomFactor(2);
+  for (const [language, effort, ultra, include, attention, open] of [
+    ["fr", "Très élevé", "Ultra élevé", "Inclure à nouveau", "Attend ta réponse", "Équipe déjà ouverte"],
+    ["en", "Very high", "Ultra high", "Include again", "Waiting for your reply", "Team already open"],
+  ]) {
+    await js(`setLanguage(${JSON.stringify(language)})`);
+    await until(`saved("réglage").querySelector("select")?.options[2]?.text === ${JSON.stringify(effort)}`);
+    const labels = await js(`[...saved("réglage").querySelector("select").options].slice(2).map(o => [o.value, o.text])`);
+    assert.deepEqual(labels, [["xhigh", effort], ["ultra", ultra], ["future", "future"]]);
+    assert(await js(`saved("réglage").querySelector(".team-plan").innerText.includes(${JSON.stringify(effort)})`));
+    assert(await js(`document.querySelector("#team-btn").getAttribute("aria-label").includes(${JSON.stringify(attention)})`));
+    assert.equal(await js('openButton("ouverte").textContent'), open);
+    assert(await js(`(() => {
+      const field = saved("réglage").querySelector("select");
+      field.scrollIntoView({ block: "nearest" });
+      const rect = field.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+    })()`));
+    await js(`[...saved("réglage").querySelectorAll(".team-member button")].find(b => b.textContent === t("team.skip")).click()`);
+    await until(`[...saved("réglage").querySelectorAll(".team-member button")].some(b => b.textContent === ${JSON.stringify(include)})`);
+    await js(`[...saved("réglage").querySelectorAll(".team-member button")].find(b => b.textContent === t("team.include")).click()`);
+    await until('saved("réglage").querySelector("select")?.options.length === 5');
+  }
+  await js(`const effort = saved("réglage").querySelector("select"); effort.value = "ultra"; effort.dispatchEvent(new Event("change"))`);
+  await until('saved("réglage").querySelector(".team-plan").innerText.includes("Ultra high")');
+  console.log("OK · niveaux FR/EN, choix brut, libellés de Mon équipe et zoom 200 %");
   console.log("OK · ouverture directe, compte, rôle, réglage, double clic, plan modifié, déconnexion, brouillon, fichier illisible");
 }).catch(err => {
   console.error(err);

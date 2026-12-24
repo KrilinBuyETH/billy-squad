@@ -84,7 +84,160 @@
     return { text, cells };
   }
 
-  function attach(term, host, id) {
+  const compareCells = (a, b) => a.y - b.y || a.x - b.x;
+
+  // Instantané de la zone visible, avec les liens qui continuent hors écran après un retour à la ligne.
+  async function visibleLinks(term, oscLinksAt, resolvePaths, signal) {
+    const buffer = term.buffer.active;
+    const first = buffer.viewportY + 1;
+    const last = Math.min(buffer.length, buffer.viewportY + term.rows);
+    const osc = [], lines = [];
+    for (let y = first; y <= last; y++) osc.push(...oscLinksAt(y));
+    for (let y = first; y <= last;) {
+      const line = readLine(buffer, y);
+      if (!line?.cells.length) { y++; continue; }
+      const found = findLinks(line.text).map((link) => ({
+        ...link,
+        shown: line.text.slice(link.start, link.end),
+        cell: line.cells[link.start],
+        endCell: line.cells[link.end - 1],
+      })).filter(({ cell, endCell }) =>
+        cell.y <= last && endCell.y >= first && !osc.some(({ range }) =>
+          compareCells(cell, range.end) <= 0
+            && compareCells({ x: endCell.end, y: endCell.y }, range.start) >= 0));
+      lines.push(found);
+      y = line.cells.at(-1).y + 1;
+    }
+
+    const paths = [...new Set(lines.flat().filter((link) => !link.web).map((link) => link.target))];
+    const resolved = new Set();
+    for (let i = 0; i < paths.length; i += MAX_CANDIDATES) {
+      if (signal.aborted) return [];
+      const batch = paths.slice(i, i + MAX_CANDIDATES);
+      const kinds = await resolvePaths(batch);
+      batch.forEach((path, index) => { if (kinds[index]) resolved.add(path); });
+    }
+
+    const found = osc.map(({ text, shown, range }) => ({ target: text, shown, cell: range.start }));
+    for (const line of lines) found.push(...pickLinks(line.filter((link) => link.web || resolved.has(link.target))));
+    const seen = new Set();
+    return found.sort((a, b) => compareCells(a.cell, b.cell)).filter(({ target, shown }) => {
+      const key = JSON.stringify([target, shown]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  // Les contrôles invisibles ne doivent pas réordonner ou masquer la destination affichée.
+  const displayTarget = (target) => target.replace(/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,
+    (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
+
+  let nextDialog = 0;
+  function attachLinkList(term, host, before, read, openLink) {
+    const trigger = document.createElement("button");
+    trigger.className = "icon-btn term-links-trigger";
+    trigger.type = "button";
+    trigger.textContent = "🔗";
+    trigger.setAttribute("aria-haspopup", "dialog");
+    trigger.dataset.i18nAria = trigger.dataset.i18nTitle = "termLink.listAction";
+    before.before(trigger);
+
+    const dialog = document.createElement("dialog");
+    dialog.className = "term-links-dialog";
+    const title = document.createElement("h2");
+    title.id = "term-links-title-" + ++nextDialog;
+    title.dataset.i18n = "termLink.listTitle";
+    title.tabIndex = -1;
+    title.autofocus = true;
+    dialog.setAttribute("aria-labelledby", title.id);
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    const list = document.createElement("ul");
+    list.hidden = true;
+    const close = document.createElement("button");
+    close.className = "btn";
+    close.type = "button";
+    close.dataset.i18n = "termLink.listClose";
+    dialog.append(title, status, list, close);
+    host.append(dialog);
+    trigger.title = t(trigger.dataset.i18nTitle);
+    trigger.setAttribute("aria-label", trigger.title);
+    window.applyI18n(dialog);
+
+    let session, returnFocus;
+    async function show(invoker) {
+      if (dialog.open) return;
+      returnFocus = invoker;
+      session = new AbortController();
+      const { signal } = session;
+      let opening = false;
+      list.replaceChildren();
+      list.hidden = true;
+      status.textContent = t("termLink.listLoading");
+      dialog.showModal();
+      title.focus();
+
+      const entries = await read(signal).catch(() => null);
+      if (signal.aborted) return;
+      if (!entries?.length) {
+        status.textContent = t(entries ? "termLink.listEmpty" : "termLink.listFailed");
+        return;
+      }
+
+      for (const { target, shown } of entries) {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.className = "btn";
+        button.type = "button";
+        const address = document.createElement("bdi");
+        address.dir = "ltr";
+        address.textContent = displayTarget(target);
+        button.append(address);
+        button.onclick = async () => {
+          if (opening || signal.aborted) return;
+          opening = true;
+          status.textContent = "";
+          const error = await openLink(target, shown);
+          opening = false;
+          if (!signal.aborted && error) status.textContent = t(error, { target: address.textContent });
+        };
+        item.append(button);
+        list.append(item);
+      }
+      list.hidden = false;
+      status.textContent = "";
+    }
+
+    const dismiss = () => {
+      session?.abort();
+      dialog.close();
+      if (returnFocus?.isConnected) returnFocus.focus();
+    };
+    close.onclick = dismiss;
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      dismiss();
+    });
+    trigger.onclick = () => show(trigger);
+
+    // La capture sur l'hôte intercepte F7 avant que xterm l'envoie au processus.
+    const shortcut = (event) => {
+      if (event.target !== term.textarea || event.key !== "F7" || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) show(term.textarea);
+    };
+    host.addEventListener("keydown", shortcut, true);
+    return () => {
+      session?.abort();
+      host.removeEventListener("keydown", shortcut, true);
+      trigger.remove();
+      dialog.remove();
+    };
+  }
+
+  function attach(term, host, id, listBefore) {
     const api = window.squad.term;
     const cache = new Map(); // texte -> { at, kind }
     let asked = 0, hovered = null, press = null, dragged = false, noteTimer = 0;
@@ -111,15 +264,21 @@
       return text.trim();
     }
 
+    async function openLink(target, shown) {
+      let result;
+      try { result = await api.openLink(id, target, shown); } catch (e) { result = { error: "failed" }; }
+      if (result && (result.ok || result.error === "cancelled")) return null;
+      cache.delete(target);
+      const error = result && ["blocked", "missing"].includes(result.error) ? result.error : "failed";
+      return "termLink." + error;
+    }
+
     async function activate(event, target, shown) {
       // clic gauche seul : ni sélection à la souris, ni second clic d'un double-clic
       if (event.button !== 0 || event.shiftKey || event.detail > 1 || dragged) return;
-      let result;
-      try { result = await api.openLink(id, target, shown); } catch (e) { result = { error: "failed" }; }
-      if (result && (result.ok || result.error === "cancelled")) { note.hidden = true; return; }
-      cache.delete(target);
-      const error = result && ["blocked", "missing"].includes(result.error) ? result.error : "failed";
-      say("termLink." + error, target);
+      const error = await openLink(target, shown);
+      if (error) say(error, target);
+      else note.hidden = true;
     }
     // vraie destination en bulle : le texte d'un lien peut dire autre chose
     const hover = (target) => { hovered = target; host.title = target; };
@@ -131,6 +290,19 @@
       hover: (_event, target) => hover(target),
       leave,
     };
+
+    // xterm 6 ne publie pas d'API pour énumérer les liens OSC 8. Son premier fournisseur
+    // interne est le même que pour le clic, avec la destination et la plage visibles.
+    const oscProvider = term._core?._linkProviderService?.linkProviders[0];
+    const oscLinksAt = (y) => {
+      let links = [];
+      oscProvider?.provideLinks(y, (found) => {
+        links = (found || []).map((link) => ({ ...link, shown: textAt(link.range) }));
+      });
+      return links;
+    };
+    const unbindList = attachLinkList(term, host, listBefore, (signal) =>
+      visibleLinks(term, oscLinksAt, (batch) => api.resolveLinks(id, batch), signal), openLink);
 
     const fresh = (text) => { const c = cache.get(text); return c && Date.now() - c.at < CACHE_MS ? c : null; };
     const provider = term.registerLinkProvider({
@@ -189,9 +361,9 @@
       if (held) { event.preventDefault(); event.stopPropagation(); term.focus(); }
     });
 
-    return () => { stop(); clearTimeout(noteTimer); provider.dispose(); note.remove(); leave(); };
+    return () => { stop(); clearTimeout(noteTimer); unbindList(); provider.dispose(); note.remove(); leave(); };
   }
 
   if (typeof window !== "undefined") window.attachTerminalLinks = attach;
-  if (typeof module !== "undefined") module.exports = { findLinks, pickLinks, readLine, trimEnd };
+  if (typeof module !== "undefined") module.exports = { findLinks, pickLinks, readLine, trimEnd, visibleLinks };
 })();
