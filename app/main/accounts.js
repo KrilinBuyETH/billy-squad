@@ -43,7 +43,7 @@ function defaultCheck({ findEngine, baseEnv }) {
   };
 }
 
-function createAccounts({ dataDir, emit = () => {}, pty = null, findEngine = null, baseEnv = null, inUse = () => false, check = null, principalSettings = null }) {
+function createAccounts({ dataDir, emit = () => {}, pty = null, findEngine = null, baseEnv = null, inUse = () => false, check = null, principalSettings = null, onLogin = () => {} }) {
   const file = path.join(dataDir, "accounts.json");
   const root = path.join(dataDir, "accounts");
   const checker = check || defaultCheck({ findEngine, baseEnv });
@@ -186,6 +186,7 @@ function createAccounts({ dataDir, emit = () => {}, pty = null, findEngine = nul
     proc.onExit(({ exitCode }) => {
       logins.delete(termId);
       statusCache.delete(id);
+      onLogin(id);
       emit("term:exit", termId, exitCode);
       emit("accounts:changed");
     });

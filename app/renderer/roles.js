@@ -102,7 +102,7 @@ if (typeof window !== "undefined") (() => {
       $("error").hidden = true;
       note("");
       try {
-        await api.set(role.id, engine, picker.getValue());
+        await api.set(role.id, engine, picker.getValue(), projectDir);
         note(t("roles.savedModel", { role: role.id }));
       } catch (e) { showError(e); }
       await refresh();
@@ -129,7 +129,7 @@ if (typeof window !== "undefined") (() => {
     select.value = options.includes(value) ? value : "";
     select.onchange = async () => {
       try {
-        await effortApi.set(role.id, engine, select.value);
+        await effortApi.set(role.id, engine, select.value, projectDir);
         note(t("roles.savedSettings", { role: role.id }));
       } catch (e) { showError(e); }
       await refresh();
@@ -180,14 +180,15 @@ if (typeof window !== "undefined") (() => {
 
   async function refresh() {
     await loadRoles();
-    const [models, efforts, rights, choices, catalog] = await Promise.all([api.list(), effortApi.list(), rightsApi.list(), effortApi.choices(), api.choices()]);
+    const [models, efforts, rights, choices, catalog] = await Promise.all([api.list(), effortApi.list(), rightsApi.list(), effortApi.choices(projectDir), api.choices(projectDir)]);
     const table = $("roles-table");
     table.textContent = "";
     if (!rightsNote) {
       rightsNote = el("div", "muted small-text");
       table.after(rightsNote);
     }
-    rightsNote.textContent = t("roles.codexGap");
+    const unknown = ["claude", "codex"].filter((engine) => !catalog.known[engine]).map((engine) => t(engine === "claude" ? "agentModel.unknownClaude" : "agentModel.unknownCodex"));
+    rightsNote.textContent = [t("roles.modelsOfProject"), ...unknown, t("roles.codexGap")].join(" ");
     const head = table.insertRow();
     for (const title of [t("roles.role"), t("roles.claudeModel") + " / " + t("roles.effort"), t("roles.codexModel") + " / " + t("roles.effort"), t("roles.codexSandbox"), t("roles.codexApproval"), ""]) head.append(el("th", "", title));
     for (const role of roles) {
@@ -196,6 +197,8 @@ if (typeof window !== "undefined") (() => {
       const chosenRights = rights[role.id] || {};
       const codexModel = chosen.codex || role.model?.codex || "";
       const codexChoices = Object.hasOwn(choices.byModel, codexModel) ? choices.byModel[codexModel] : choices.codex;
+      const claudeModel = chosen.claude || role.model?.claude || "";
+      const claudeChoices = Object.hasOwn(choices.claudeByModel, claudeModel) ? choices.claudeByModel[claudeModel] : choices.claude;
       const row = table.insertRow();
       const name = row.insertCell();
       const label = el("b", "", roleLabel(role));
@@ -203,7 +206,7 @@ if (typeof window !== "undefined") (() => {
       name.append(label, el("div", "muted small-text", roleDesc(role)));
       if (role.skills && role.skills.length) name.append(el("div", "muted small-text", t("roles.suggestedSkills", { names: role.skills.join(", ") })));
       (role.missing || []).forEach((text, i) => name.append(el("div", "warn small-text", "⚠ " + (role.custom ? text : tSame("alerts." + role.id + "." + i, text)))));
-      row.insertCell().append(engineFields(role, "claude", chosen.claude, chosenEffort.claude, choices.claude, catalog));
+      row.insertCell().append(engineFields(role, "claude", chosen.claude, chosenEffort.claude, claudeChoices, catalog));
       row.insertCell().append(engineFields(role, "codex", chosen.codex, chosenEffort.codex, codexChoices, catalog));
       row.insertCell().append(codexRightField(role, "sandboxMode", chosenRights.sandboxMode));
       row.insertCell().append(codexRightField(role, "approvalPolicy", chosenRights.approvalPolicy));
@@ -300,7 +303,7 @@ if (typeof window !== "undefined") (() => {
       $("role-instructions").value = role.instructions || "";
       $("role-color").value = role.color || "#e8833a";
     }
-    const catalog = await api.choices();
+    const catalog = await api.choices(projectDir);
     for (const engine of ["claude", "codex"]) {
       const select = $("role-" + engine);
       const input = $("role-" + engine + "-custom");

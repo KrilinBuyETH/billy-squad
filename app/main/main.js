@@ -98,7 +98,7 @@ const services = createServices({
     return r.response === 2 ? "always" : r.response === 1;
   },
 });
-const accounts = require("./accounts").createAccounts({ dataDir: app.getPath("userData"), emit, pty: require("node-pty"), findEngine: require("./launch").findEngine, baseEnv: require("./launch").baseEnv, inUse: (id) => agents.usesAccount(id) });
+const accounts = require("./accounts").createAccounts({ dataDir: app.getPath("userData"), emit, pty: require("node-pty"), findEngine: require("./launch").findEngine, baseEnv: require("./launch").baseEnv, inUse: (id) => agents.usesAccount(id), onLogin: (id) => modelLists.changed(id) });
 // liens GitHub de référence : pré-remplis une seule fois avec ce que l app connaît déjà
 // livré sans lien pré-rempli : le joueur ajoute les siens (le code d amorçage reste, désactivé)
 const linkSeeds = () => {
@@ -120,7 +120,9 @@ const alertPlayer = (pref, text) => ({ id, name, title }) => {
 const onAttention = alertPlayer("notifications", "notify.body");
 const onFinished = alertPlayer("notifyDone", "notify.done"); // un agent a terminé ce que le joueur lui a demandé
 const lessons = require("./lessons").createLessons(path.join(process.env.SQUAD_ROOT || path.join(app.getPath("documents"), "ClaudeSquad"), "_Cerveau"));
-const agents = createAgents({ onAttention, onFinished, accounts, roles, settings, services, library, links, lessons, connectors, projectsRoot: process.env.SQUAD_ROOT || path.join(app.getPath("documents"), "ClaudeSquad"), configDir: path.join(app.getPath("userData"), "mcp"), dataDir: app.getPath("userData"), emit });
+const modelLists = require("./model-lists").createModelLists({ dataDir: app.getPath("userData"), accounts, findEngine: require("./launch").findEngine, baseEnv: require("./launch").baseEnv });
+const warming = { done: null }; // listes de modèles demandées au démarrage
+const agents = createAgents({ modelLists, onAttention, onFinished, accounts, roles, settings, services, library, links, lessons, connectors, projectsRoot: process.env.SQUAD_ROOT || path.join(app.getPath("documents"), "ClaudeSquad"), configDir: path.join(app.getPath("userData"), "mcp"), dataDir: app.getPath("userData"), emit });
 require("../skills/ipc").init({ ipcMain, dataDir: app.getPath("userData") });
 // catalogue skills + MCP : une demande d agent passe toujours par une boite de confirmation du joueur
 const catalog = require("./catalog").createCatalog({
@@ -187,9 +189,10 @@ ipcMain.handle("accounts:login", (_e, id, size) => accounts.login(id, size));
 // change le compte du projet ; renvoie les comptes du projet et les agents ouverts qui ne l'utilisent pas encore
 ipcMain.handle("accounts:setProject", (_e, dir, engine, id) => ({ accounts: accounts.setProject(dir, engine, id), stale: agents.staleIn(dir) }));
 ipcMain.handle("accounts:project", (_e, dir) => accounts.projectAccounts(dir));
-ipcMain.handle("accounts:setAgent", (_e, agentId, id, size) => agents.setAccount(agentId, id, size));
-ipcMain.handle("projects:resume", (_e, dir, size) => {
-  const result = agents.resume(dir, size);
+// la liste de modèles du compte est lue avant tout lancement : un modèle non proposé est dit, pas découvert après
+ipcMain.handle("accounts:setAgent", (_e, agentId, id, size) => agents.setAccountWhenReady(agentId, id, size));
+ipcMain.handle("projects:resume", async (_e, dir, size) => {
+  const result = await agents.resumeWhenReady(dir, size, Promise.race([warming.done, new Promise((r) => setTimeout(r, 8000))]));
   writeConfig({ ...readConfig(), project: dir });
   return result;
 });
@@ -204,11 +207,25 @@ ipcMain.handle("agents:resume", (_e, id, size) => agents.unpause(id, size));
 ipcMain.handle("agents:stop", (_e, id) => agents.stopAgent(id));
 ipcMain.handle("projects:pause", (_e, dir) => agents.pauseProject(dir));
 ipcMain.handle("projects:stop", (_e, dir) => agents.stopProject(dir));
-ipcMain.handle("agents:modelChoices", (_e, role, engine, dir) => agents.modelChoices(role, engine, dir));
-ipcMain.handle("agents:modelInfo", (_e, id) => agents.modelInfo(id));
+ipcMain.handle("agents:modelChoices", async (_e, role, engine, dir, accountId) => {
+  await agents.listsFor(engine, accountId, dir);
+  return agents.modelChoices(role, engine, dir, accountId);
+});
+ipcMain.handle("agents:modelInfo", async (_e, id) => {
+  const a = agents.list().find((x) => x.id === id);
+  if (a) await modelLists.ensure(a.account.id);
+  return agents.modelInfo(id);
+});
 ipcMain.handle("agents:setModel", (_e, id, choice, force) => agents.setModel(id, choice, force === true));
 ipcMain.handle("relay:list", () => agents.relay.list());
-for (const name of ["start", "full", "cancel", "dismiss"]) ipcMain.handle("relay:" + name, (_e, agentId, accountId) => agents.relay[name](agentId, accountId));
+// écran « Mon équipe » : états, réponse à une question texte, équipes enregistrées
+ipcMain.handle("team:status", () => agents.teamStatus());
+ipcMain.handle("team:reply", (_e, agentId, questionId, text) => agents.reply(agentId, questionId, text));
+for (const name of ["list", "readIssue", "save", "rename", "remove", "plan", "launch"]) ipcMain.handle("team:" + name, (_e, ...args) => agents.teams[name](...args));
+for (const name of ["start", "full", "cancel", "dismiss"]) ipcMain.handle("relay:" + name, async (_e, agentId, accountId) => {
+  if (accountId && accounts.get(accountId)) await modelLists.ensure(accountId);
+  return agents.relay[name](agentId, accountId);
+});
 ipcMain.handle("agents:restart", (_e, id, size) => agents.restart(id, size));
 ipcMain.handle("roles:list", () => roles.list());
 // affichage seulement : titre/note des liens pré-remplis traduits s'ils sont encore ceux d'origine (links.json n'est jamais modifié)
@@ -253,7 +270,7 @@ ipcMain.handle("tools:install", async (_e, id) => {
 });
 ipcMain.handle("tools:openNode", () => shell.openExternal("https://nodejs.org/"));
 ipcMain.handle("engines:list", () => ENGINES.map((e) => ({ ...e, installed: !!findEngine(e.id) })));
-ipcMain.handle("agents:open", (_e, opts) => agents.open(opts));
+ipcMain.handle("agents:open", (_e, opts) => agents.openWhenReady(opts));
 ipcMain.handle("agents:list", () => agents.list());
 ipcMain.handle("connectors:list", (_e, dir) => connectors.list(dir));
 ipcMain.handle("connectors:restore", (_e, id) => connectors.restore(id));
@@ -287,12 +304,17 @@ ipcMain.handle("i18n:load", (_e, lang) => {
 ipcMain.handle("usage:getLimit", () => settings.limit());
 ipcMain.handle("usage:setLimit", (_e, n) => settings.setLimit(n));
 ipcMain.handle("models:list", () => settings.models());
-ipcMain.handle("models:choices", () => settings.modelCatalog());
+// Réglages de rôle : communs à tous les projets, mais montrés avec les listes des comptes du projet ouvert.
+const roleLists = async (dir) => {
+  const [claude, codex] = await Promise.all(["claude", "codex"].map(async (engine) => { const { id } = accounts.resolve(engine, null, dir); await modelLists.ensure(id); return modelLists.get(engine, id); }));
+  return { claude, codex };
+};
+ipcMain.handle("models:choices", async (_e, dir) => settings.modelCatalog(await roleLists(dir)));
 const defaultRoleModel = (role, engine) => roles.find(role)?.model?.[engine] || "";
-ipcMain.handle("models:set", (_e, role, engine, model) => settings.setModel(role, engine, model, defaultRoleModel(role, engine)));
+ipcMain.handle("models:set", async (_e, role, engine, model, dir) => settings.setModel(role, engine, model, defaultRoleModel(role, engine), (await roleLists(dir))[engine]));
 ipcMain.handle("efforts:list", () => settings.efforts());
-ipcMain.handle("efforts:choices", () => settings.effortCatalog());
-ipcMain.handle("efforts:set", (_e, role, engine, effort) => settings.setEffort(role, engine, effort, defaultRoleModel(role, engine)));
+ipcMain.handle("efforts:choices", async (_e, dir) => settings.effortCatalog(await roleLists(dir)));
+ipcMain.handle("efforts:set", async (_e, role, engine, effort, dir) => settings.setEffort(role, engine, effort, defaultRoleModel(role, engine), (await roleLists(dir))[engine]));
 ipcMain.handle("codexRights:list", () => settings.codexRights());
 ipcMain.handle("codexRights:set", (_e, role, key, value) => settings.setCodexRight(role, key, value));
 // liens cliqués dans un terminal : chemins relatifs au dossier du projet de l'agent (terminal de connexion : aucun)
@@ -345,6 +367,7 @@ function createWindow() {
 app.whenReady().then(async () => {
   await agents.start();
   createWindow();
+  warming.done = modelLists.warm().catch((e) => console.error("modèles :", e.message));
   setTimeout(() => { if (settings.prefs().checkUpdatesOnStartup) updater.check(); }, 10000);
 });
 app.on("window-all-closed", () => app.quit());

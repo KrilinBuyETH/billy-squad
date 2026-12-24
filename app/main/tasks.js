@@ -26,6 +26,7 @@ function createTasks({ quietMs = 90000, maxRefusals = 2 } = {}) {
     owed: (team, worker) => [...pending.values()].filter((p) => p.team === team && p.worker === worker).map((p) => p.requester),
     // travail confié par requester et pas encore rendu
     given: (team, requester) => [...pending.values()].some((p) => p.team === team && p.requester === requester),
+    givenTo: (team, requester) => [...pending.values()].filter((p) => p.team === team && p.requester === requester).map((p) => p.worker),
     // task_done de worker : { ok:true } ou { block:true, requesters } ; après maxRefusals refus on laisse passer (abandoned)
     gate(team, worker) {
       const mine = [...pending.values()].filter((p) => p.team === team && p.worker === worker);

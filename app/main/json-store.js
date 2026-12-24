@@ -84,4 +84,7 @@ function writeJson(file, value, { mode } = {}) {
   unreadable.delete(file);
 }
 
-module.exports = { readJson, writeJson, notices, onDamaged };
+// Dernière lecture ratée ? { copy } : copie gardée, ou null si elle a échoué. Fichier lisible ou absent : null.
+const problemOf = (file) => (unreadable.has(file) ? { copy: (damaged.get(file) || {}).copy || null } : null);
+
+module.exports = { readJson, writeJson, notices, onDamaged, problemOf };

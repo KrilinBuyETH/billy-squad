@@ -26,13 +26,22 @@ function readNote(file, root, since) {
   finally { if (fd !== undefined) fs.closeSync(fd); }
 }
 
+// Copies trop anciennes effacées, au démarrage de Billy et à chaque nouvelle copie.
+function purgeNotes(dataDir) {
+  const root = path.join(dataDir, "passations");
+  let names = [];
+  try { names = fs.readdirSync(root); } catch (e) { return; } // aucune copie
+  for (const old of names) {
+    if (!/-[0-9a-f]{12}$/.test(old)) continue; // pas une de nos copies
+    try { if (Date.now() - fs.lstatSync(path.join(root, old)).mtimeMs > KEEP) fs.rmSync(path.join(root, old), { recursive: true, force: true }); } catch (e) {}
+  }
+}
+
 // Copie privée, un dossier par relais : le nouvel agent ne reçoit le droit de lire que celui-là.
 function keepNote(dataDir, name, text) {
   const root = path.join(dataDir, "passations");
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
-  for (const old of fs.readdirSync(root)) {
-    try { if (Date.now() - fs.statSync(path.join(root, old)).mtimeMs > KEEP) fs.rmSync(path.join(root, old), { recursive: true, force: true }); } catch (e) {}
-  }
+  purgeNotes(dataDir);
   const dir = path.join(root, `${name}-${crypto.randomBytes(6).toString("hex")}`), file = path.join(dir, "passation.md");
   fs.mkdirSync(dir, { mode: 0o700 });
   fs.writeFileSync(file, text, { mode: 0o600 });
@@ -44,4 +53,4 @@ function dropOriginal(file, root, text) {
   try { if (readNote(file, root, 0) === text) fs.unlinkSync(file); } catch (e) { console.error("passation :", e.message); }
 }
 
-module.exports = { readNote, keepNote, dropOriginal, MAX_BYTES };
+module.exports = { readNote, keepNote, dropOriginal, purgeNotes, MAX_BYTES };

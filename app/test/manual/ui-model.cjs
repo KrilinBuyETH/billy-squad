@@ -18,6 +18,7 @@ const prefs = { language: "fr", systemLocale: "fr", theme: "dark", viewMode: "gr
 const calls = { restart: 0, kill: 0, open: 0, resize: [], write: [] };
 const info = { engine: "claude", models: ["opus", "sonnet", "haiku"].map((slug) => ({ slug, display_name: slug })), role: { model: "sonnet", effort: "" },
   efforts: { "": ["low", "medium", "high"], opus: ["low", "high", "max"], sonnet: ["low", "medium", "high"], haiku: ["low"] } };
+let choicesFor = null; // réponse imposée (liste de compte inconnue…)
 const asked = [], opened = [];
 let openFails = false, slow = 0;
 let reply = "ok";
@@ -34,7 +35,7 @@ const answers = {
   "settings:get": () => prefs,
   "settings:set": (key, value) => { prefs[key] = value; emit("settings:changed", { ...prefs }); return prefs; },
   "i18n:load": (lang) => ({ fr: texts("fr"), lang: lang === "en" ? texts("en") : {} }),
-  "agents:modelChoices": (role, engine) => engine === "codex"
+  "agents:modelChoices": (role, engine) => choicesFor ? { ...choicesFor, engine } : engine === "codex"
     ? { engine, models: [{ slug: "gpt-a", display_name: "GPT-A" }], role: { model: "", effort: "" }, chosen: { model: "", effort: "" }, efforts: { "": ["low"], "gpt-a": ["low", "medium", "high", "ultra"] } }
     : { ...info, chosen: { model: "", effort: "" } },
   "agents:modelInfo": async () => (await wait(slow), { ...info, chosen: { ...agents[0].choice }, status: "ready" }),
@@ -46,6 +47,9 @@ const answers = {
     Object.assign(agents[0], { choice, launched: choice, actual: null });
     return { agent: agents[0] };
   },
+  "models:list": () => ({ dev: { codex: "gpt-a" } }), "efforts:list": () => ({ dev: { codex: "ultra" } }), "codexRights:list": () => ({}),
+  "models:choices": () => ({ claude: [{ slug: "opus", display_name: "Opus 5.6" }], codex: [{ slug: "gpt-a", display_name: "GPT-A" }], known: { claude: true, codex: true }, pattern: "^[a-z-]+$" }),
+  "efforts:choices": () => ({ claude: ["low", "max"], codex: ["low"], byModel: { "gpt-a": ["low", "max", "ultra"] }, claudeByModel: { opus: ["low", "max"] } }),
   "agents:restart": () => { calls.restart++; }, "agents:open": (opts) => { opened.push(opts); if (openFails) throw new Error("ouverture impossible"); const a = agent("neuf"); agents.push(a); setTimeout(() => emit("agents:changed", agents), 50); return a; },
 };
 const channels = new Set([...fs.readFileSync(path.join(APP, "preload.js"), "utf8").matchAll(/call\("([^"]+)"\)/g)].map((m) => m[1]));
@@ -201,5 +205,26 @@ app.whenReady().then(async () => {
   await select("engine", "codex"); await pick("model:gpt-a");
   for (const k of ["End", "Up", "Home"]) { await key(k); check("640×360, " + k + " : focus visible dans le menu", await js(`(() => { const r = document.activeElement.getBoundingClientRect(), m = document.querySelector(".agent-model-menu").getBoundingClientRect(); return m.top >= 0 && m.bottom <= innerHeight && r.top >= m.top && r.bottom <= m.bottom; })()`), null); }
   await shot("barre-640"); await key("Escape");
+
+  // modèles par compte : liste inconnue, modèle du rôle non proposé, refus annoncé
+  win.setContentSize(1300, 800); await wait(400);
+  const none = { model: "", effort: "" }, notes = () => js(`[...document.querySelectorAll(".agent-model-menu .agent-model-note, .agent-model-menu .agent-model-title")].map((x) => x.textContent)`);
+  choicesFor = { known: false, models: [], efforts: { "": ["low"] }, role: none, roleRefused: "", chosen: none, account: { id: "codex-neuf", label: "Neuf" } };
+  await pick(); let seen = await notes();
+  check("Codex inconnu : dit, aucun modèle d'un autre compte", seen[0].startsWith("Liste des modèles pas encore connue") && seen[1] === "Modèles du compte « Neuf »" && (await look()).items.filter((x) => x.includes("model:")).length === 1, seen);
+  await shot("compte-inconnu"); await key("Escape");
+  choicesFor = { ...choicesFor, known: true, models: [{ slug: "luna", display_name: "GPT-Luna" }], efforts: { "": ["low"], luna: ["low", "max"] }, roleRefused: "gpt-astra" };
+  await pick(); seen = await notes(); check("modèle du rôle non proposé : dit", seen[0].includes("gpt-astra"), seen); await shot("compte-role"); await key("Escape");
+  const refused = { model: "gpt-astra", effort: "", account: "Petit" };
+  await change({ refused, launched: none, actual: null });
+  emit("agents:modelRefused", { id: agents[0].id, name: "chef", launched: "", ...refused }); emit("agents:modelRefused", { id: "x", name: "web", launched: "", model: "fable", effort: "", account: "Petit", used: "Opus 5.6" }); await wait(300);
+  const alert = await js(`document.querySelector("#error").hidden ? "" : document.querySelector("#error-text").textContent`);
+  check("refus : les deux agents annoncés", alert.includes("@chef : gpt-astra n’est pas proposé au compte « Petit »") && alert.includes("@web") && alert.includes("Opus 5.6"), alert);
+  check("refus : bouton marqué et expliqué", await js(`(() => { const b = document.querySelector("${B}"); return b.classList.contains("agent-model-warn") && b.title.includes("Petit") && b.getAttribute("aria-label").includes("Petit"); })()`), await look());
+  await shot("compte-refus");
+  // réglages de rôle : efforts du modèle choisi
+  await js(`document.querySelector("#error").hidden = true; document.querySelector("#roles-btn").click()`); await wait(600);
+  const levels = await js(`[...document.querySelectorAll("#roles-table tr")].at(-1).cells[2].querySelectorAll("select")[1].innerText`);
+  check("rôle : efforts du modèle du compte (ultra compris)", levels.includes("ultra") && (await js(`document.querySelector("#roles").innerText`)).includes("comptes du projet ouvert"), levels); await shot("compte-roles");
   console.log(failed ? failed + " échec(s)" : "Tout est bon");
 }).catch((e) => { failed++; console.error(e); }).finally(() => { win.destroy(); try { fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5 }); } catch (e) { console.log("à effacer :", userData); } process.exit(failed ? 1 : 0); });

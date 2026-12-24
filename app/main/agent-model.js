@@ -1,7 +1,7 @@
 // Modèle et effort choisis pour UN agent (menu de son en-tête). Vide = réglage du rôle.
 // Jamais de « /model » ni « /effort » dans le terminal : Claude les enregistre comme défauts du joueur (vérifié, 2.1.357).
 const fs = require("fs");
-const { MODEL, EFFORTS } = require("./settings");
+const { MODEL, permits, levelsFor } = require("./model-lists");
 const { t } = require("./i18n");
 
 const EFFORT = /^[a-z][a-z0-9_-]{0,20}$/;
@@ -14,46 +14,57 @@ function cleanChoice(c) {
   return { model, effort };
 }
 
-const levels = (settings, engine, model) => (settings ? settings.effortsFor(engine, model) : EFFORTS[engine] || []);
-
+// list : liste du compte de l'agent (model-lists.js). Le réglage du rôle est commun à tous les comptes : il peut ne pas y être.
 function roleValues(settings, role, engine) {
-  const fallback = (role.model || {})[engine] || "";
   return {
-    model: (settings && settings.model(role.id, engine)) || fallback,
-    effort: (settings && settings.effort(role.id, engine, fallback)) || "",
+    model: (settings && settings.model(role.id, engine)) || (role.model || {})[engine] || "",
+    effort: (settings && (settings.efforts()[role.id] || {})[engine]) || "",
   };
 }
 
-// Valeurs passées au lancement. Un effort que le modèle ne connaît pas n'est pas transmis.
-function resolveChoice(settings, role, engine, choice) {
-  const own = cleanChoice(choice), base = roleValues(settings, role, engine);
-  const model = own.model || base.model;
-  const known = levels(settings, engine, model);
-  return { model, effort: [own.effort, base.effort].find((x) => x && known.includes(x)) || "" };
+// Valeurs passées au lancement, choix gardé et ce que le compte ne propose pas ({ model, effort }, ou null).
+// Modèle refusé : réglage du rôle s'il est proposé, sinon modèle par défaut du compte.
+function settle(settings, role, engine, choice, list) {
+  const own = cleanChoice(choice), base = roleValues(settings, role, engine), refused = { model: "", effort: "" };
+  if (!permits(list, own.model)) { refused.model = own.model; own.model = ""; }
+  let model = own.model || base.model;
+  if (!permits(list, model)) { refused.model = refused.model || model; model = ""; }
+  const known = levelsFor(list, model);
+  if (own.effort && !known.includes(own.effort)) { refused.effort = own.effort; own.effort = ""; }
+  // effort du rôle : prévu pour le modèle du rôle, il ne vaut une alerte que là
+  if (!own.effort && base.effort && !known.includes(base.effort) && !own.model) refused.effort = refused.effort || base.effort;
+  const effort = own.effort || (known.includes(base.effort) ? base.effort : "");
+  return { choice: own, launched: { model, effort }, refused: refused.model || refused.effort ? refused : null };
 }
 
-function modelsFor(settings, engine, current = "") {
-  const list = settings ? settings.modelCatalog()[engine] || [] : [];
-  return current && !list.some((m) => m.slug === current) ? list.concat({ slug: current, display_name: current }) : list;
-}
+const modelsFor = (list, current = "") => (current && !list.models.some((m) => m.slug === current) ? list.models.concat({ slug: current, display_name: current }) : list.models);
 
-// Demande de l'interface : seules les valeurs du catalogue (ou le choix déjà en place) sont acceptées.
-function checkChoice(settings, role, engine, wanted, current) {
+// Demande de l'interface : seules les valeurs proposées au compte (ou le choix déjà en place) sont acceptées.
+function checkChoice(settings, role, engine, wanted, current, list) {
   if (!wanted || typeof wanted !== "object" || typeof wanted.model !== "string" || typeof wanted.effort !== "string") throw new Error(t("errors.settings.invalidModel"));
   const { model, effort } = wanted;
-  if (model && !(MODEL.test(model) && modelsFor(settings, engine, current.model).some((m) => m.slug === model))) throw new Error(t("errors.settings.invalidModel"));
-  const used = model || roleValues(settings, role, engine).model;
-  if (effort && !levels(settings, engine, used).includes(effort)) throw new Error(t("errors.settings.invalidEffort"));
+  if (model && !(MODEL.test(model) && modelsFor(list, current.model).some((m) => m.slug === model))) throw new Error(t("errors.settings.invalidModel"));
+  const base = roleValues(settings, role, engine).model;
+  if (effort && !levelsFor(list, model || (permits(list, base) ? base : "")).includes(effort)) throw new Error(t("errors.settings.invalidEffort"));
   return { model, effort };
 }
 
-// Contenu du menu.
-function choiceInfo(settings, role, engine, choice) {
-  const base = roleValues(settings, role, engine);
-  const models = modelsFor(settings, engine, choice.model);
-  const efforts = { "": levels(settings, engine, base.model) };
-  for (const m of models) efforts[m.slug] = levels(settings, engine, m.slug);
-  return { engine, models, efforts, role: base, chosen: { ...choice } };
+// Contenu du menu. known = false : liste du compte pas encore connue.
+function choiceInfo(settings, role, engine, choice, list) {
+  const wanted = roleValues(settings, role, engine), { launched } = settle(settings, role, engine, null, list);
+  const models = modelsFor(list, choice.model);
+  const efforts = { "": levelsFor(list, launched.model) };
+  for (const m of models) efforts[m.slug] = levelsFor(list, m.slug);
+  return { engine, known: list.known, models, efforts, role: launched, roleRefused: launched.model === wanted.model ? "" : wanted.model, chosen: { ...choice } };
+}
+
+// L'assistant tourne-t-il avec un autre modèle que celui demandé ? Un alias (opus…) vaut pour toute sa famille.
+function otherModel(engine, asked, actual) {
+  if (!asked || !actual) return false;
+  if (engine === "codex") return asked !== actual;
+  const strip = (x) => x.replace(/\[1m\]$/, "").toLowerCase(), a = strip(asked), b = strip(actual);
+  if (["default", "best", "opusplan"].includes(a)) return false;
+  return a.startsWith("claude-") ? !b.startsWith(a) && !a.startsWith(b) : !b.includes(a);
 }
 
 const text = (v) => (typeof v === "string" && v ? v.replace(/[\x00-\x1f\x7f]/g, "").slice(0, 60) : "");
@@ -99,4 +110,4 @@ function readCodexActual(state, file) {
   return last;
 }
 
-module.exports = { cleanChoice, resolveChoice, checkChoice, choiceInfo, readClaudeActual, readCodexActual };
+module.exports = { cleanChoice, settle, otherModel, checkChoice, choiceInfo, readClaudeActual, readCodexActual };

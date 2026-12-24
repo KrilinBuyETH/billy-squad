@@ -300,3 +300,27 @@ test("nouveau compte en panne, ou retour demandé : ancien compte, ancienne conv
   s.agents.restart(o.id);
   assert.deepEqual([arg(procs.at(-1), "--resume"), procs.at(-1).env.CLAUDE_CONFIG_DIR], [o.session, path.join(s.dir, "claude")], "conversation retrouvée");
 });
+
+test("passation inutile : original retiré du projet, copie privée ; ancienne passation du joueur gardée", async (t) => {
+  const s = team(t, ["dev", "ui-ux", "chef", "marketing"]), root = path.join(s.dir, "data", "passations");
+  const fileOf = (o) => path.join(s.project, "vault", "Journal", `passation-${o.name}.md`);
+  const text = (o) => `Passation de ${o.name} : ` + "à faire. ".repeat(10);
+  const [cancelled, paused, closed, old] = s.opened;
+  fs.mkdirSync(path.dirname(fileOf(old)), { recursive: true });
+  fs.writeFileSync(fileOf(old), text(old)); fs.utimesSync(fileOf(old), new Date(1e12), new Date(1e12));
+  await s.agents.relay.poll();
+  for (const o of s.opened) await s.agents.relay.start(o.id, s.b);
+  await until(() => s.opened.every((o) => o.proc.writes.includes("\r")));
+  // annulé d'abord, écrit ensuite par l'agent
+  s.agents.relay.cancel(cancelled.id); s.agents.relay.cancel(old.id);
+  for (const o of [cancelled, paused, closed]) fs.writeFileSync(fileOf(o), text(o));
+  s.agents.pause(paused.id); s.agents.kill(closed.id);
+  await until(() => [cancelled, paused, closed].every((o) => !fs.existsSync(fileOf(o))));
+  assert.equal(fs.existsSync(fileOf(old)), true, "pas écrite pour ce relais");
+  for (const o of [cancelled, paused, closed]) {
+    const dir = fs.readdirSync(root).filter((x) => x.startsWith(o.name + "-"));
+    assert.equal(dir.length, 1);
+    assert.equal(fs.readFileSync(path.join(root, dir[0], "passation.md"), "utf8"), text(o));
+  }
+  assert.equal(procs.length, 4, "aucune bascule");
+});

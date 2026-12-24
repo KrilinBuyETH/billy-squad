@@ -29,8 +29,18 @@ window.agentModel = (() => {
     setLabel(button, label);
     const values = now.model || now.effort ? t("agentModel.values", { model: now.model || byDefault, effort: now.effort || byDefault }) : t("agentModel.unknown");
     const own = agent.choice && (agent.choice.model || agent.choice.effort);
-    button.title = [values, t(now.measured ? "agentModel.measured" : "agentModel.asked"), t(own ? "agentModel.own" : "agentModel.fromRole")].join("\n");
-    button.setAttribute("aria-label", (agent.title || "@" + agent.name) + " — " + (now.model || now.effort ? t("agentModel.button") + " : " + values : values));
+    const alert = agent.refused ? refusal(agent.refused, agent) : "";
+    button.classList.toggle("agent-model-warn", !!alert);
+    button.title = [alert, values, t(now.measured ? "agentModel.measured" : "agentModel.asked"), t(own ? "agentModel.own" : "agentModel.fromRole")].filter(Boolean).join("\n");
+    button.setAttribute("aria-label", (agent.title || "@" + agent.name) + " — " + (now.model || now.effort ? t("agentModel.button") + " : " + values : values) + (alert ? " — " + alert : ""));
+  }
+
+  // Modèle ou effort demandé qui n'a pas pu servir : { model, effort, account, used, failed } (main/agents.js).
+  function refusal(r, agent) {
+    if (r.failed) return t("agentModel.refusedByClaude", { model: r.model || t("agentModel.default") });
+    if (r.used) return t("agentModel.replaced", { model: r.model, used: r.used });
+    const used = agent && agent.launched && agent.launched.model ? agent.launched.model : t("agentModel.default");
+    return t(r.model ? "agentModel.notOffered" : "agentModel.effortNotOffered", { model: r.model, effort: r.effort, account: r.account, used });
   }
 
   // source : { info() -> contenu du menu, apply : clé du bouton final, done(choix, bouton) }
@@ -131,8 +141,13 @@ window.agentModel = (() => {
       const same = wanted.model === info.chosen.model && wanted.effort === info.chosen.effort;
       apply.setAttribute("aria-disabled", same ? "true" : "false");
       apply.onclick = () => { if (!same) { close(true); source.done({ ...wanted }, button); } };
+      const about = [
+        !info.known && t(info.engine === "claude" ? "agentModel.unknownClaude" : "agentModel.unknownCodex"),
+        info.roleRefused && t("agentModel.roleNotOffered", { model: info.roleRefused }),
+      ].filter(Boolean).map((text) => el("div", "agent-model-note", text));
       box.replaceChildren(
-        group(t("agentModel.model"), [radio("model", "", fromRole(nameOf(info.role.model)), !wanted.model, pick("model")),
+        ...about,
+        group(info.account ? t("agentModel.modelsOf", { account: info.account.label }) : t("agentModel.model"), [radio("model", "", fromRole(nameOf(info.role.model)), !wanted.model, pick("model")),
           ...info.models.map((m) => radio("model", m.slug, nameOf(m.slug), wanted.model === m.slug, pick("model")))]),
         group(t("agentModel.effort"), [radio("effort", "", fromRole(roleEffort), !wanted.effort, pick("effort")),
           ...efforts.map((x) => radio("effort", x, x, wanted.effort === x, pick("effort")))]),
@@ -189,6 +204,15 @@ window.agentModel = (() => {
   document.addEventListener("squad:lang", closeQuietly);
   if (window.squad && window.squad.agents.onModelFailed) {
     window.squad.agents.onModelFailed(({ name }) => showError(new Error(t("agentModel.failed", { name }))));
+  }
+
+  // Plusieurs agents peuvent être concernés à la fois (projet repris) : leurs messages s'ajoutent.
+  let alerts = [];
+  if (window.squad && window.squad.agents.onModelRefused) {
+    window.squad.agents.onModelRefused((r) => {
+      alerts = alerts.filter((x) => Date.now() - x.at < 15000 && x.name !== r.name).concat({ at: Date.now(), name: r.name, text: "@" + r.name + " : " + refusal(r, { launched: { model: r.launched } }) });
+      showError(new Error(alerts.map((x) => x.text).join("\n")));
+    });
   }
 
   // ---------- barre du haut : prochain agent ouvert ----------

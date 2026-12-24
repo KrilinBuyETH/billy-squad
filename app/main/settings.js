@@ -4,55 +4,27 @@ const path = require("path");
 const os = require("os");
 const { t } = require("./i18n");
 const { readJson, writeJson } = require("./json-store");
+const { codexList, unknownList, levelsFor, MODEL, EFFORTS } = require("./model-lists");
 
 const DEFAULT_LIMIT = 150000;
-const MODEL = /^[A-Za-z0-9._\[\]-]{1,60}$/;
-const EFFORTS = {
-  claude: ["low", "medium", "high", "xhigh", "max"],
-  codex: ["low", "medium", "high", "xhigh"],
-};
 const SANDBOX_MODES = ["read-only", "workspace-write", "danger-full-access"];
 const APPROVAL_POLICIES = ["on-request", "never"];
 
-// Seul le catalogue des modèles est lu dans ~/.codex.
-function readCodexModels(cacheFile) {
-  try {
-    const file = cacheFile || path.join(os.homedir(), ".codex", "models_cache.json");
-    const cache = JSON.parse(fs.readFileSync(file, "utf8"));
-    return Array.isArray(cache.models) ? cache.models : [];
-  } catch (e) { return []; }
+// Sans liste donnée (compte inconnu de l'appelant) : celle du compte Codex Principal, seul fichier lu dans ~/.codex.
+function principalList(engine, cacheFile) {
+  if (engine !== "codex") return unknownList(engine);
+  try { return codexList(JSON.parse(fs.readFileSync(cacheFile || path.join(os.homedir(), ".codex", "models_cache.json"), "utf8"))); }
+  catch (e) { return unknownList("codex"); }
 }
-
-function modelCatalog(cacheFile) {
-  const claude = ["opus", "sonnet", "haiku", "fable"].map((slug) => ({ slug, display_name: slug === "fable" ? "Fable" : slug }));
-  const codex = [];
-  const seen = new Set();
-  for (const model of readCodexModels(cacheFile)) {
-    if (!model || model.visibility !== "list" || typeof model.slug !== "string" || !MODEL.test(model.slug) || seen.has(model.slug)) continue;
-    seen.add(model.slug);
-    codex.push({ slug: model.slug, display_name: typeof model.display_name === "string" && model.display_name.trim() ? model.display_name : model.slug });
-  }
-  return { claude, codex, pattern: MODEL.source };
-}
-
-function effortCatalog(cacheFile) {
-  const byModel = Object.create(null);
-  for (const model of readCodexModels(cacheFile)) {
-    if (!model || typeof model.slug !== "string" || !Array.isArray(model.supported_reasoning_levels)) continue;
-    const levels = model.supported_reasoning_levels.map((level) => level?.effort);
-    const values = [...new Set(levels.filter((value) => typeof value === "string" && /^[a-z][a-z0-9_-]*$/.test(value)))];
-    if (values.length) byModel[model.slug] = values;
-  }
-  return { ...EFFORTS, byModel };
-}
-function effortLevels(engine, model, cacheFile) {
-  if (!Object.hasOwn(EFFORTS, engine)) return [];
-  if (engine !== "codex" || !model) return EFFORTS[engine];
-  return effortCatalog(cacheFile).byModel[model] || EFFORTS.codex;
-}
+const effortLevels = (engine, model, list) => (Object.hasOwn(EFFORTS, engine) ? levelsFor(list, model) : []);
 
 function createSettings(dataDir, cacheFile) {
   const file = path.join(dataDir, "settings.json");
+  // lists = { claude, codex } : listes des comptes concernés (model-lists.js)
+  const list = (engine) => principalList(engine, cacheFile);
+  const both = (lists) => lists || { claude: list("claude"), codex: list("codex") };
+  const modelCatalog = (lists) => { const { claude, codex } = both(lists); return { claude: claude.models, codex: codex.models, known: { claude: claude.known, codex: codex.known }, pattern: MODEL.source }; };
+  const effortCatalog = (lists) => { const { claude, codex } = both(lists); return { claude: levelsFor(claude, ""), codex: levelsFor(codex, ""), byModel: codex.byModel, claudeByModel: claude.byModel }; };
   const read = () => readJson(file, {});
   const write = (all) => writeJson(file, all);
   const limit = () => read().contextLimit || DEFAULT_LIMIT;
@@ -65,7 +37,7 @@ function createSettings(dataDir, cacheFile) {
   const models = () => read().models || {};
   const model = (role, engine) => (models()[role] || {})[engine] || "";
   // modèle vide = celui par défaut de l'assistant
-  function setModel(role, engine, value, defaultModel = "") {
+  function setModel(role, engine, value, defaultModel = "", known = list(engine)) {
     value = String(value || "").trim();
     if (!/^[a-z0-9_-]{1,30}$/.test(role) || !["claude", "codex"].includes(engine)) throw new Error(t("errors.settings.unknownRoleEngine"));
     if (value && !MODEL.test(value)) throw new Error(t("errors.settings.invalidModel"));
@@ -73,7 +45,7 @@ function createSettings(dataDir, cacheFile) {
     const all = data.models || {};
     all[role] = { ...all[role], [engine]: value };
     const configured = data.efforts?.[role]?.[engine];
-    if (configured && !effortLevels(engine, value || defaultModel, cacheFile).includes(configured)) {
+    if (configured && !effortLevels(engine, value || defaultModel, known).includes(configured)) {
       delete data.efforts[role][engine];
       if (!Object.keys(data.efforts[role]).length) delete data.efforts[role];
     }
@@ -81,15 +53,15 @@ function createSettings(dataDir, cacheFile) {
     return all;
   }
   const efforts = () => read().efforts || {};
-  const effortChoices = (role, engine, defaultModel = "") => effortLevels(engine, model(role, engine) || defaultModel, cacheFile);
+  const effortChoices = (role, engine, defaultModel = "", known = list(engine)) => effortLevels(engine, model(role, engine) || defaultModel, known);
   const effort = (role, engine, defaultModel = "") => {
     const value = (efforts()[role] || {})[engine] || "";
     return effortChoices(role, engine, defaultModel).includes(value) ? value : "";
   };
-  function setEffort(role, engine, value, defaultModel = "") {
+  function setEffort(role, engine, value, defaultModel = "", known = list(engine)) {
     value = String(value || "").trim();
     if (!/^[a-z0-9_-]{1,30}$/.test(role) || !Object.hasOwn(EFFORTS, engine)) throw new Error(t("errors.settings.unknownRoleEngine"));
-    if (value && !effortChoices(role, engine, defaultModel).includes(value)) throw new Error(t("errors.settings.invalidEffort"));
+    if (value && !effortChoices(role, engine, defaultModel, known).includes(value)) throw new Error(t("errors.settings.invalidEffort"));
     const all = efforts();
     all[role] = { ...all[role], [engine]: value };
     if (!value) delete all[role][engine];
@@ -142,7 +114,7 @@ function createSettings(dataDir, cacheFile) {
     write({ ...read(), [key]: value });
     return prefs();
   }
-  return { limit, setLimit, models, model, setModel, modelCatalog: () => modelCatalog(cacheFile), efforts, effort, setEffort, effortChoices, effortCatalog: () => effortCatalog(cacheFile), effortsFor: (engine, model) => effortLevels(engine, model, cacheFile), codexRights, codexRight, setCodexRight, prefs, setPref };
+  return { limit, setLimit, models, model, setModel, list, modelCatalog, efforts, effort, setEffort, effortChoices, effortCatalog, codexRights, codexRight, setCodexRight, prefs, setPref };
 }
 
 module.exports = { createSettings, MODEL, EFFORTS, SANDBOX_MODES, APPROVAL_POLICIES };

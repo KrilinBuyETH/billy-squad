@@ -35,3 +35,7 @@
 /* Barre du haut : prochain agent */
 #next-model { display: inline-flex; min-width: 0; }
 #next-model .agent-model { max-width: 200px; padding: 7px 12px; font-size: inherit; }
+
+.agent-model-note { max-width: 260px; padding: 2px 8px 6px; font-size: 12px; }
+.agent-model-warn { border-color: var(--accent); border-style: dashed; }
+.agent-model-warn .agent-model-text::before { content: "⚠ "; }

@@ -19,12 +19,16 @@ contextBridge.exposeInMainWorld("squad", {
   engines: call("engines:list"),
   tools: { check: call("tools:check"), install: call("tools:install"), openNode: call("tools:openNode") },
   agents: { open: call("agents:open"), restart: call("agents:restart"), pause: call("agents:pause"), resume: call("agents:resume"), stop: call("agents:stop"), list: call("agents:list"), onChange: on("agents:changed"), onFocus: on("agents:focus"),
-    modelChoices: call("agents:modelChoices"), modelInfo: call("agents:modelInfo"), setModel: call("agents:setModel"), onModelFailed: on("agents:modelFailed") },
+    modelChoices: call("agents:modelChoices"), modelInfo: call("agents:modelInfo"), setModel: call("agents:setModel"), onModelFailed: on("agents:modelFailed"), onModelRefused: on("agents:modelRefused") },
   accounts: {
     list: call("accounts:list"), add: call("accounts:add"), remove: call("accounts:remove"), rename: call("accounts:rename"), login: call("accounts:login"),
     codexQuotas: call("accounts:codexQuotas"),
     claudeQuotas: call("accounts:claudeQuotas"),
     setProject: call("accounts:setProject"), project: call("accounts:project"), setAgent: call("accounts:setAgent"), onChange: on("accounts:changed"),
+  },
+  team: {
+    status: call("team:status"), onStatus: on("team:changed"), reply: call("team:reply"),
+    list: call("team:list"), readIssue: call("team:readIssue"), save: call("team:save"), rename: call("team:rename"), remove: call("team:remove"), plan: call("team:plan"), launch: call("team:launch"),
   },
   relay: { list: call("relay:list"), start: call("relay:start"), full: call("relay:full"), cancel: call("relay:cancel"), dismiss: call("relay:dismiss"), onChange: on("relay:changed") },
   projects: {

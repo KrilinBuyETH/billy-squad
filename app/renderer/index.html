@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="brain.css">
   <link rel="stylesheet" href="agent-model.css">
   <link rel="stylesheet" href="relay.css">
+  <link rel="stylesheet" href="team.css">
 </head>
 <body class="apple">
   <header>
@@ -22,12 +23,13 @@
       <span id="project" class="muted" data-i18n="header.noFolder">Aucun dossier choisi</span>
     </div>
 
+    <button id="team-btn" class="btn" type="button" aria-haspopup="dialog" aria-controls="team-dialog"><span data-i18n="team.title">Mon équipe</span><span id="team-count">0</span></button>
     <div id="project-actions" class="group"></div>
     <button id="view-toggle" class="btn small" type="button" data-i18n-title="view.hint" title="Grille / Onglets">▦</button>
     <button id="arrange" class="btn small" data-i18n="header.arrange" data-i18n-title="header.arrangeHint" title="Range les fenêtres en grille" hidden>▦ Réorganiser</button>
 
     <div class="group right">
-      <button id="roles-btn" class="btn" data-i18n="header.team" hidden>🎭 Équipe</button>
+      <button id="roles-btn" class="btn" data-i18n="header.team" hidden>🎭 Rôles</button>
       <button id="tools-btn" class="btn" data-i18n="header.tools" hidden>🧰 Outils</button>
       <div class="dd" id="ext-dd">
         <button id="ext-btn" class="btn" type="button" aria-haspopup="true" aria-expanded="false" data-i18n="header.extensions">🧩 Extensions ▾</button>
@@ -403,11 +405,41 @@
     <form method="dialog"><button class="btn" autofocus data-i18n="usage.close">Fermer</button></form>
   </dialog>
 
+  <dialog id="team-dialog" aria-labelledby="team-title">
+    <div class="team-line team-top">
+      <h2 id="team-title" tabindex="-1" autofocus data-i18n="team.title">Mon équipe</h2>
+      <span class="team-grow muted" id="team-project"></span>
+      <button class="btn" type="button" id="team-close" data-i18n="common.close">Fermer</button>
+    </div>
+    <div id="team-alert" class="team-feedback" role="alert"></div>
+    <section aria-labelledby="team-attention">
+      <h3 id="team-attention"><span data-i18n="team.attention">À toi de répondre</span> <span id="team-number" aria-live="polite"></span></h3>
+      <p class="muted" id="team-none" data-i18n="team.none">Personne n’attend ta réponse.</p>
+      <div id="team-questions"></div>
+    </section>
+    <section aria-labelledby="team-all">
+      <h3 id="team-all" data-i18n="team.all">Tous les agents</h3>
+      <p class="muted" id="team-empty" data-i18n="team.empty">Ouvre un agent dans ce projet pour le voir ici.</p>
+      <div id="team-agents"></div>
+    </section>
+    <section aria-labelledby="team-saved-title">
+      <div class="team-line">
+        <h3 class="team-grow" id="team-saved-title" data-i18n="team.savedTeams">Équipes enregistrées</h3>
+        <button class="btn" id="team-save" type="button" data-i18n="team.create">Enregistrer cette équipe</button>
+      </div>
+      <div id="team-create"></div>
+      <div id="team-note" role="status"></div>
+      <p class="muted" id="team-unsaved" data-i18n="team.unsaved">Enregistre les agents ouverts et leurs réglages pour les retrouver ici.</p>
+      <div id="team-list"></div>
+    </section>
+  </dialog>
+
   <script src="i18n.js"></script>
   <script src="terminal-theme.js"></script>
   <script src="terminal-links.js"></script>
   <script src="agent-model.js"></script>
   <script src="app.js"></script>
+  <script src="team.js"></script>
   <script src="data-notice.js"></script>
   <script src="usage.js"></script>
   <script src="roles.js"></script>

@@ -1,0 +1,131 @@
+#team-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent2);
+  font-weight: 600;
+}
+#team-count, #team-number {
+  display: inline-block;
+  min-width: 1.65em;
+  padding: 2px 6px;
+  border-radius: 2em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: var(--bg2);
+  color: var(--muted);
+  font-size: 13px;
+}
+#team-count[data-wait], #team-number[data-wait] {
+  background: var(--primary-fill);
+  color: white;
+}
+#team-dialog {
+  width: min(840px, 96vw);
+  max-width: 96vw;
+  max-height: 94vh;
+  overflow: auto;
+  padding: 0 22px 18px;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  scroll-padding: 68px 8px 12px;
+}
+#team-dialog .team-top {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+  z-index: 1;
+}
+#team-dialog h2 { font-size: 20px; margin: 0; }
+#team-dialog h3 { font-size: 16px; margin: 0; }
+#team-dialog section { margin-top: 18px; }
+#team-dialog p { margin: 6px 0 0; }
+#team-dialog .team-line {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+}
+#team-dialog .team-grow { flex: 1 1 150px; }
+#team-project { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#team-dialog :is(button, input, select, textarea, .team-grow) { min-width: 0; max-width: 100%; }
+#team-dialog :is(input, textarea) {
+  font: inherit;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+#team-dialog :focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+#team-title:focus { outline: none; }
+.team-question, .team-saved, .team-agent {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.team-question {
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--panel));
+}
+.team-agent {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(100px, 1fr) minmax(120px, 2fr) minmax(110px, 1.25fr) auto;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  background: var(--panel);
+  cursor: pointer;
+}
+.team-agent:hover { border-color: var(--accent2); background: var(--bg); }
+.team-link { color: var(--accent2); }
+.team-state {
+  justify-self: start;
+  border-radius: 7px;
+  padding: 3px 8px;
+  background: var(--bg2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.team-agent:is([data-state="permission"], [data-state="waiting"]) .team-state {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 10%, var(--panel));
+}
+.team-agent[data-state="working"] .team-state { color: var(--ok); }
+.team-editor { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.team-editor textarea { flex: 1 1 260px; resize: vertical; }
+.team-feedback:not(:empty), #team-note:not(:empty), .team-saved .team-line + div:not(:empty), #team-create:not(:empty) {
+  margin-top: 10px;
+  white-space: pre-line;
+  flex-basis: 100%;
+}
+.team-feedback { color: var(--text); }
+#team-alert, [role="alert"].team-feedback { color: var(--danger); }
+.team-plan { border-top: 1px solid var(--line); margin-top: 10px; }
+.team-member { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 9px 0; }
+.team-member > div, .team-member > .team-feedback:not(:empty) { flex-basis: 100%; margin-top: 0; }
+@media (max-width: 720px) {
+  #team-dialog { padding: 0 12px 12px; }
+  #team-dialog .team-top { position: static; padding: 10px 0; }
+  #team-dialog #team-project { order: 2; flex-basis: 100%; }
+  #team-dialog #team-title { flex: 1 1 auto; }
+  .team-agent { grid-template-columns: 1fr; gap: 5px; }
+  #team-dialog :is(.team-question, .team-saved) .team-grow { flex-basis: 100%; }
+}
+@media (max-height: 420px) {
+  #team-dialog .team-top { position: static; }
+  #team-dialog { scroll-padding: 10px; }
+}
+
+#team-dialog [hidden] { display: none !important; }
+.team-text { white-space: pre-wrap; }
+#team-dialog #team-project { max-width: 100%; }
+#team-dialog button[aria-disabled="true"] { opacity: .65; cursor: progress; }
+#team-dialog .team-member select { max-width: 100%; }

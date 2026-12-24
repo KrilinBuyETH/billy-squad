@@ -339,6 +339,15 @@ function createTile(agent) {
   return tile;
 }
 
+function focusAgent(id) {
+  const tile = tiles.get(id);
+  if (!tile) return;
+  if (!projectDir || tile.dir.toLowerCase() !== projectDir.toLowerCase()) setProject(tile.dir);
+  document.dispatchEvent(new CustomEvent("squad:focus-agent", { detail: id }));
+  tile.el.scrollIntoView({ block: "nearest" });
+  tile.term.focus();
+}
+
 function ensureTile(agent) {
   if (closed.has(agent.id)) return;
   const tile = tiles.get(agent.id) || createTile(agent);
@@ -473,13 +482,7 @@ async function start() {
   });
 
   // clic sur une notification système : on ramène l'agent au premier plan
-  if (window.squad.agents.onFocus) window.squad.agents.onFocus((id) => {
-    const tile = tiles.get(id);
-    if (!tile) return;
-    if (!projectDir || tile.dir.toLowerCase() !== projectDir.toLowerCase()) setProject(tile.dir);
-    document.dispatchEvent(new CustomEvent("squad:focus-agent", { detail: id }));
-    tile.term.focus();
-  });
+  if (window.squad.agents.onFocus) window.squad.agents.onFocus(focusAgent);
 
   [roles, engines] = await Promise.all([window.squad.roles(), window.squad.engines()]);
   for (const r of roles) {
@@ -516,7 +519,8 @@ async function start() {
   document.dispatchEvent(new Event("squad:ready"));
 }
 
-start().catch(showError);
+// Les agents déjà ouverts utilisent aussi les modules chargés après app.js (pause, onglets…).
+document.addEventListener("DOMContentLoaded", () => start().catch(showError), { once: true });
 
 // Un seul écran (Skills, Assets…) ouvert à la fois.
 document.querySelector("header").addEventListener("click", (e) => {

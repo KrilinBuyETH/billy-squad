@@ -259,7 +259,7 @@ function createServices({ dataDir, cipher, confirm, confirmAddress = async () =>
       }
       const r = await send(s, key, { method: "GET", url: checkBase(s.baseUrl) });
       const message = r.status === 401 || r.status === 403 ? t("errors.services.keyRefused")
-        : r.status < 400 ? "Le service répond." : `Le service répond (code ${r.status}). L'adresse de base n'est peut-être pas une page lisible.`;
+        : r.status < 400 ? t("errors.services.testResponds") : t("errors.services.testStatus", { status: r.status });
       return { ok: r.status < 400, status: r.status, message };
     } catch (e) { return { ok: false, status: 0, message: e.message }; }
   }
@@ -299,7 +299,7 @@ function createServices({ dataDir, cipher, confirm, confirmAddress = async () =>
       if (!chosen) throw new Error("Outil inconnu sur ce service.");
       // ce que le service dit de ses outils ne dispense de rien : seul le joueur le peut
       if (!trustedTools(s).includes(tool)) {
-        await approve(dir, s, { agent, tool, method: "outil " + tool, url: s.baseUrl, body: JSON.stringify(toolArgs || {}) });
+        await approve(dir, s, { agent, tool, method: t("errors.dialog.toolMethod", { tool }), url: s.baseUrl, body: JSON.stringify(toolArgs || {}) });
       }
       return mcp.run(tool, toolArgs || {});
     }
