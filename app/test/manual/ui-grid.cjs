@@ -1,7 +1,8 @@
 "use strict";
 // Essai réel de la grille : colonnes selon la largeur, déplacement et redimensionnement au clavier : vraie interface, faux agents, données temporaires. Ne touche pas à Billy installé.
 // Lancer depuis app/ : npx electron test/manual/ui-grid.cjs [dossier-captures]
-const { app, BrowserWindow, ipcMain } = require("electron");
+const { app, ipcMain } = require("electron");
+const { testWindow } = require("./window.cjs");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -64,7 +65,7 @@ async function load() {
 }
 
 app.whenReady().then(async () => {
-  win = new BrowserWindow({ width: 1300, height: 800, show: true, webPreferences: { preload: path.join(APP, "preload.js"), backgroundThrottling: false } });
+  win = await testWindow({ width: 1300, height: 800, webPreferences: { preload: path.join(APP, "preload.js") } });
   win.webContents.on("console-message", (e) => { if (e.level === "error") console.log("console :", e.message); });
   const names = ["chef", "dev", "web", "testeur", "design", "son", "qa", "docs", "ux"];
   let s = null;

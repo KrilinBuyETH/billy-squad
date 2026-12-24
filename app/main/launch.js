@@ -55,13 +55,13 @@ function baseEnv() {
 // forme attendue par les règles d'autorisation de Claude : //c/Users/...
 const claudePath = (p) => "//" + p.replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_m, d) => d.toLowerCase()).replace(/^\/+/, "");
 
-function buildLaunch({ engine, name, title, instructions, readDir, sessionId, resumeId, fork, readDirs = [], extraEnv = {}, servers = [], busUrl, token, configDir, model = "", effort = "", codexRights = {}, deny = [], rappel = "", claudeQuotaFile = null }, resolveEngine = findEngine) {
+function buildLaunch({ engine, name, title, instructions, readDir, sessionId, resumeId, fork, readDirs = [], extraEnv = {}, servers = [], busUrl, token, configDir, model = "", effort = "", codexRights = {}, deny = [], rappel = "", claudeQuotaFile = null, watchModel = false }, resolveEngine = findEngine) {
   const found = resolveEngine(engine);
   if (!found) {
     throw new Error(t(engine === "claude" ? "errors.launch.claudeMissing" : "errors.launch.codexMissing"));
   }
   const env = { ...baseEnv(), ...extraEnv };
-  let args, cleanup = () => {}, sessionFile = null;
+  let args, cleanup = () => {}, sessionFile = null, modelFile = null;
 
   if (engine === "claude") {
     fs.mkdirSync(configDir, { recursive: true });
@@ -82,8 +82,14 @@ function buildLaunch({ engine, name, title, instructions, readDir, sessionId, re
     const beforeCleanup = cleanup;
     cleanup = () => { beforeCleanup(); fs.rmSync(rappelFile, { force: true }); };
     const sessionSettings = { crossSessionInbound: "refuse", hooks: { SessionStart: [{ matcher: "clear", hooks: [hook, rappelHook] }, { matcher: "compact|resume", hooks: [rappelHook] }] } };
-    if (claudeQuotaFile) {
-      sessionSettings.statusLine = { type: "command", command: `node "${slash(path.join(__dirname, "claude-statusline.js"))}" "${slash(claudeQuotaFile)}"` };
+    if (watchModel) {
+      // modèle et effort vraiment utilisés, notés par claude-statusline.js
+      modelFile = path.join(configDir, `model-${name}-${token.slice(0, 8)}.json`);
+      const withoutModel = cleanup;
+      cleanup = () => { withoutModel(); fs.rmSync(modelFile, { force: true }); };
+    }
+    if (claudeQuotaFile || modelFile) {
+      sessionSettings.statusLine = { type: "command", command: `node "${slash(path.join(__dirname, "claude-statusline.js"))}" "${slash(claudeQuotaFile || "")}"${modelFile ? ` "${slash(modelFile)}"` : ""}` };
     }
     args = [
       "--mcp-config", file,
@@ -127,7 +133,7 @@ function buildLaunch({ engine, name, title, instructions, readDir, sessionId, re
       ...servers.flatMap((s) => [...set(`mcp_servers.${s.name}.command`, s.command), ...set(`mcp_servers.${s.name}.args`, s.args)]),
     ];
   }
-  return { file: found.file, args: [...found.prefix, ...args], env, cleanup, sessionFile };
+  return { file: found.file, args: [...found.prefix, ...args], env, cleanup, sessionFile, modelFile };
 }
 
 module.exports = { buildLaunch, findEngine, findNode, baseEnv };

@@ -101,12 +101,22 @@
       noteTimer = setTimeout(() => { note.hidden = true; }, 6000);
     };
 
-    async function activate(event, target) {
+    // texte réellement affiché à l'emplacement d'un lien (x et y commencent à 1)
+    function textAt(range) {
+      let text = "";
+      for (let y = range.start.y; y <= range.end.y; y++) {
+        const line = term.buffer.active.getLine(y - 1);
+        if (line) text += line.translateToString(false, y === range.start.y ? range.start.x - 1 : 0, y === range.end.y ? range.end.x : undefined);
+      }
+      return text.trim();
+    }
+
+    async function activate(event, target, shown) {
       // clic gauche seul : ni sélection à la souris, ni second clic d'un double-clic
       if (event.button !== 0 || event.shiftKey || event.detail > 1 || dragged) return;
       let result;
-      try { result = await api.openLink(id, target); } catch (e) { result = { error: "failed" }; }
-      if (result && result.ok) { note.hidden = true; return; }
+      try { result = await api.openLink(id, target, shown); } catch (e) { result = { error: "failed" }; }
+      if (result && (result.ok || result.error === "cancelled")) { note.hidden = true; return; }
       cache.delete(target);
       const error = result && ["blocked", "missing"].includes(result.error) ? result.error : "failed";
       say("termLink." + error, target);
@@ -117,7 +127,7 @@
 
     term.options.linkHandler = {
       allowNonHttpProtocols: true, // file:// ; le reste est refusé avec un message
-      activate: (event, target) => activate(event, target),
+      activate: (event, target, range) => activate(event, target, range ? textAt(range) : ""),
       hover: (_event, target) => hover(target),
       leave,
     };
@@ -134,7 +144,7 @@
             return {
               text: line.text.slice(l.start, l.end),
               range: { start: { x: a.x, y: a.y }, end: { x: b.end, y: b.y } },
-              activate: (event) => activate(event, l.target), hover: () => hover(l.target), leave,
+              activate: (event) => activate(event, l.target, line.text.slice(l.start, l.end)), hover: () => hover(l.target), leave,
             };
           }).filter((l) => l.range.start.y <= y && l.range.end.y >= y);
           callback(links.length ? links : undefined);

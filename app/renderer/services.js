@@ -77,6 +77,12 @@
 
       const actions = el("div", "actions");
       actions.append(test, change, remove);
+      if (s.trusted && s.trusted.length) {
+        text.append(el("div", "muted", t("services.trusted", { tools: s.trusted.join(", ") })));
+        const untrust = el("button", "btn small", t("services.untrust"));
+        untrust.onclick = safely(async () => { await api.untrust(s.id); await refresh(); });
+        actions.append(untrust);
+      }
       row.append(check, text, actions);
       box.append(row);
     }

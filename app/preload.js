@@ -18,13 +18,15 @@ contextBridge.exposeInMainWorld("squad", {
   brain: { scan: call("brain:scan"), read: call("brain:read"), open: call("brain:open") },
   engines: call("engines:list"),
   tools: { check: call("tools:check"), install: call("tools:install"), openNode: call("tools:openNode") },
-  agents: { open: call("agents:open"), restart: call("agents:restart"), pause: call("agents:pause"), resume: call("agents:resume"), stop: call("agents:stop"), list: call("agents:list"), onChange: on("agents:changed"), onFocus: on("agents:focus") },
+  agents: { open: call("agents:open"), restart: call("agents:restart"), pause: call("agents:pause"), resume: call("agents:resume"), stop: call("agents:stop"), list: call("agents:list"), onChange: on("agents:changed"), onFocus: on("agents:focus"),
+    modelChoices: call("agents:modelChoices"), modelInfo: call("agents:modelInfo"), setModel: call("agents:setModel"), onModelFailed: on("agents:modelFailed") },
   accounts: {
     list: call("accounts:list"), add: call("accounts:add"), remove: call("accounts:remove"), rename: call("accounts:rename"), login: call("accounts:login"),
     codexQuotas: call("accounts:codexQuotas"),
     claudeQuotas: call("accounts:claudeQuotas"),
     setProject: call("accounts:setProject"), project: call("accounts:project"), setAgent: call("accounts:setAgent"), onChange: on("accounts:changed"),
   },
+  relay: { list: call("relay:list"), start: call("relay:start"), full: call("relay:full"), cancel: call("relay:cancel"), dismiss: call("relay:dismiss"), onChange: on("relay:changed") },
   projects: {
     list: call("projects:list"), rename: call("projects:rename"), create: call("projects:create"), createNoFolder: call("projects:createNoFolder"), resume: call("projects:resume"),
     pause: call("projects:pause"), stop: call("projects:stop"), forget: call("projects:forget"), archive: call("projects:archive"), restore: call("projects:restore"), hide: call("projects:hide"), archiveMember: call("projects:archiveMember"), onChange: on("projects:changed"),
@@ -62,7 +64,7 @@ contextBridge.exposeInMainWorld("squad", {
   },
   services: {
     list: call("services:list"), save: call("services:save"), toggle: call("services:toggle"),
-    remove: call("services:remove"), test: call("services:test"),
+    remove: call("services:remove"), test: call("services:test"), untrust: call("services:untrust"),
   },
   online: { search: call("online:search"), add: call("online:add") },
   skills: {

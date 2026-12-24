@@ -187,7 +187,12 @@ function createTile(agent) {
   // titre fixe donné par le principal (ex. « chef thumbnails ») ; l'adresse @nom sert à la messagerie
   const name = el("span", "tile-name", agent.title || "@" + (agent.name || agent.role));
   name.title = "@" + (agent.name || agent.role);
-  const badge = el("span", "badge", (engine && engine.label) || agent.engine);
+  // libellé court à l'écran, nom complet dans l'infobulle et pour les lecteurs d'écran
+  const engineName = (engine && engine.label) || agent.engine;
+  const badge = el("span", "badge", agent.engine === "claude" ? "Claude" : engineName);
+  badge.title = engineName;
+  badge.setAttribute("role", "img");
+  badge.setAttribute("aria-label", engineName);
   const status = el("span", "status");
   const waitBadge = el("span", "wait-badge"); // visible seulement quand l'agent attend une action du joueur
   const usage = el("button", "usage");
@@ -202,7 +207,8 @@ function createTile(agent) {
   head.title = noFolder(agent.projectDir) ? "" : agent.projectDir || "";
   // les boutons restent groupés ; le compteur a sa propre ligne
   const buttons = el("span", "tile-buttons");
-  buttons.append(restart, pause, stop, zoom, close);
+  const model = window.agentModel.create(agent.id); // modèle et effort (agent-model.js)
+  buttons.append(model, restart, pause, stop, zoom, close);
   const grip = el("span", "tile-grip", "⠿");
   const focusHint = el("span", "term-focus-hint");
   head.append(grip, name, badge, status, waitBadge, focusHint, buttons, usage);
@@ -284,9 +290,10 @@ function createTile(agent) {
     close.setAttribute("aria-label", t("agent.remove") + " — " + tileName);
     grip.title = t("agent.swapHint");
     waitBadge.textContent = "⚠ " + t("tile.waiting");
+    window.agentModel.update(tile, tile.agent);
     if (tile.state) setStatus(tile, tile.state);
   };
-  const tile = { el: box, name: agent.name || agent.role, dir: agent.projectDir || "", term, fit, status, usage, restart, pause, observer, state: "", relabel, unbindTheme, unbindLinks };
+  const tile = { el: box, name: agent.name || agent.role, dir: agent.projectDir || "", term, fit, status, usage, restart, pause, model, agent, observer, state: "", relabel, unbindTheme, unbindLinks };
   relabel();
   tiles.set(agent.id, tile);
   observer.observe(body);
@@ -336,6 +343,8 @@ function ensureTile(agent) {
   if (closed.has(agent.id)) return;
   const tile = tiles.get(agent.id) || createTile(agent);
   setStatus(tile, agent.status);
+  tile.agent = agent;
+  window.agentModel.update(tile, agent);
   tile.waiting = !!agent.waiting;
   tile.el.classList.toggle("waiting", tile.waiting);
 }
@@ -373,8 +382,8 @@ function writeExit(tile, code) {
   setStatus(tile, "exited");
 }
 
-async function openAgent(role, engine) {
-  const agent = await window.squad.agents.open({ role, engine, projectDir, cols: 80, rows: 24 });
+async function openAgent(role, engine, choice = null) {
+  const agent = await window.squad.agents.open({ role, engine, projectDir, cols: 80, rows: 24, choice });
   closed.delete(agent.id);
   ensureTile(agent);
   layout();
@@ -402,15 +411,15 @@ $("choose").onclick = async () => {
   } catch (e) { showError(e); }
 };
 // Ouverture avec récupération : en cas d'échec, l'erreur propose de relancer seulement cette ouverture.
-function openRecoverable(role, engine) {
-  return openAgent(role, engine).catch((e) => {
+function openRecoverable(role, engine, choice = null) {
+  return openAgent(role, engine, choice).then(() => { if (choice) window.agentModel.used(choice); }).catch((e) => {
     const eng = engines.find((x) => x.id === engine);
-    e.guide = { kind: "agent", assistant: eng ? eng.label : engine, retry: () => guarded(() => openRecoverable(role, engine)) };
+    e.guide = { kind: "agent", assistant: eng ? eng.label : engine, retry: () => guarded(() => openRecoverable(role, engine, choice)) };
     throw e;
   });
 }
 window.openRecoverable = openRecoverable;
-$("open").onclick = () => guarded(() => openRecoverable($("role").value, $("engine").value));
+$("open").onclick = () => guarded(() => openRecoverable($("role").value, $("engine").value, window.agentModel.next()));
 $("duo").onclick = () => guarded(async () => {
   await openRecoverable("chef", "claude"); // si seul le dev échoue, le chef reste ouvert
   await openRecoverable("dev", "codex");

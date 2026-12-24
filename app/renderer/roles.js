@@ -155,7 +155,7 @@ if (typeof window !== "undefined") (() => {
     select.title = title;
     select.setAttribute("aria-label", title);
     select.add(new Option(t("roles.codexRightsDefault"), ""));
-    for (const choice of choices) select.add(new Option(choice, choice));
+    for (const choice of choices) select.add(new Option(t("roles.right." + choice), choice));
     select.value = value || "";
     select.onchange = async () => {
       const previous = value || "";

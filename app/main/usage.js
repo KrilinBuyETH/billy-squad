@@ -151,10 +151,15 @@ async function lastCodexLimits(file, fallbackAt) {
     try {
       const event = JSON.parse(line);
       if (event.payload?.type !== "token_count") return;
-      const at = Date.parse(event.timestamp) || fallbackAt;
+      const measuredAt = Date.parse(event.timestamp);
+      // La date du fichier sert uniquement au classement des sessions.
+      const at = measuredAt || fallbackAt;
       const limits = codexLimits(event.payload.rate_limits);
       for (const key of ["primary", "secondary"]) {
-        if (!found[key] && limits[key]) found[key] = { at, limit: limits[key] };
+        if (!found[key] && limits[key]) {
+          if (measuredAt > 0) limits[key].measuredAt = measuredAt;
+          found[key] = { at, limit: limits[key] };
+        }
       }
     } catch (e) {}
   }

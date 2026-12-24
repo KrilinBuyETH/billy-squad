@@ -50,7 +50,7 @@ function createConnectors(dataDir) {
   const removedFile = path.join(dataDir, "connectors-removed.json");
   const removedIds = () => store.readJson(removedFile, [], (v) => Array.isArray(v) && v.every((id) => typeof id === "string"));
   const all = () => CATALOG.filter((c) => !removedIds().includes(c.id)).map((c) => ({ ...c, builtin: true, approved: true })).concat(custom());
-  const removed = () => CATALOG.filter((c) => removedIds().includes(c.id)).map((c) => ({ id: c.id, label: c.label, desc: c.desc }));
+  const removed = () => CATALOG.filter((c) => removedIds().includes(c.id)).map(shown).map((c) => ({ id: c.id, label: c.label, desc: c.desc }));
   function restore(id) { write(removedFile, removedIds().filter((x) => x !== id)); }
 
   function addMcp(input = {}) {

@@ -6,27 +6,7 @@
   const api = window.squad && window.squad.brain;
   if (!api) return;
 
-  // Textes propres à cet écran (les fichiers i18n restent aux autres chantiers).
-  const TEXT = {
-    fr: {
-      button: "🧠 Cerveau", title: "Cerveau : graphe des notes", search: "Rechercher une note…", close: "Fermer", reload: "Actualiser",
-      count: "{n} notes · {l} liens", missing: "{n} liens vers une note introuvable ignorés.",
-      empty: "Aucune note .md trouvée dans {dir}.", none: "Aucune note ne correspond.", open: "Ouvrir la note", links: "{n} liens", root: "(racine)",
-      help: "Glisser le fond : tourner · glisser un point : le déplacer (double-clic : le relâcher) · molette : zoom · clic : aperçu de la note",
-    },
-    en: {
-      button: "🧠 Brain", title: "Brain: note graph", search: "Search a note…", close: "Close", reload: "Refresh",
-      count: "{n} notes · {l} links", missing: "{n} links to a missing note ignored.",
-      empty: "No .md note found in {dir}.", none: "No note matches.", open: "Open note", links: "{n} links", root: "(root)",
-      help: "Drag background: rotate · drag a dot: move it (double-click: release) · wheel: zoom · click: note preview",
-    },
-  };
-  const tx = (key, vars) => {
-    const lang = typeof window.currentLanguage === "function" && window.currentLanguage() === "en" ? "en" : "fr";
-    let s = TEXT[lang][key];
-    if (vars) for (const [k, v] of Object.entries(vars)) s = s.split("{" + k + "}").join(String(v));
-    return s;
-  };
+  const tx = (key, vars) => t("brain." + key, vars);
 
   const panel = $("brain");
   const canvas = $("brain-canvas");

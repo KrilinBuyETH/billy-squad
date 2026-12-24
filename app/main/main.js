@@ -76,16 +76,26 @@ const services = createServices({
     encrypt: (text) => safeStorage.encryptString(text).toString("base64"),
     decrypt: (data) => safeStorage.decryptString(Buffer.from(data, "base64")),
   },
-  confirm: async ({ agent, service, method, url, body }) => {
+  confirmAddress: async ({ service, url }) => {
+    if (!win) return false;
+    win.show();
+    const r = await dialog.showMessageBox(win, {
+      type: "question", title: t("errors.dialog.addressTitle"), message: t("errors.dialog.addressMessage", { service, host: new URL(url).host }),
+      detail: url + "\n\n" + t("errors.dialog.addressDetail"),
+      buttons: [t("errors.dialog.addressNo"), t("errors.dialog.addressYes")], defaultId: 0, cancelId: 0, noLink: true,
+    });
+    return r.response === 1;
+  },
+  confirm: async ({ agent, service, method, url, body, tool }) => {
     if (!win) return false;
     win.show();
     const r = await dialog.showMessageBox(win, {
       type: "warning", title: t("errors.dialog.changeTitle"),
       message: t("errors.dialog.changeMessage", { agent, method, service }),
       detail: url + (body ? "\n\n" + body.slice(0, 1500) + (body.length > 1500 ? t("errors.dialog.bodyMore", { length: body.length }) : "") : ""),
-      buttons: [t("errors.dialog.deny"), t("errors.dialog.allowOnce")], defaultId: 0, cancelId: 0, noLink: true,
+      buttons: [t("errors.dialog.deny"), t("errors.dialog.allowOnce"), ...(tool ? [t("errors.dialog.allowTool")] : [])], defaultId: 0, cancelId: 0, noLink: true,
     });
-    return r.response === 1;
+    return r.response === 2 ? "always" : r.response === 1;
   },
 });
 const accounts = require("./accounts").createAccounts({ dataDir: app.getPath("userData"), emit, pty: require("node-pty"), findEngine: require("./launch").findEngine, baseEnv: require("./launch").baseEnv, inUse: (id) => agents.usesAccount(id) });
@@ -101,14 +111,16 @@ const linkSeeds = () => {
 };
 const links = require("./links").createLinks(app.getPath("userData"), linkSeeds);
 // Un agent attend une action du joueur : notification système seulement si la fenêtre n'a pas le focus (pref notifications).
-const onAttention = ({ id, name, title }) => {
-  if (settings.prefs().notifications === false || !win || win.isFocused() || !Notification.isSupported()) return;
-  const n = new Notification({ title: t("notify.title"), body: t("notify.body", { name: title || "@" + name }) });
+const alertPlayer = (pref, text) => ({ id, name, title }) => {
+  if (settings.prefs()[pref] === false || !win || win.isFocused() || !Notification.isSupported()) return;
+  const n = new Notification({ title: t("notify.title"), body: t(text, { name: title || "@" + name }) });
   n.on("click", () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); emit("agents:focus", id); });
   n.show();
 };
+const onAttention = alertPlayer("notifications", "notify.body");
+const onFinished = alertPlayer("notifyDone", "notify.done"); // un agent a terminé ce que le joueur lui a demandé
 const lessons = require("./lessons").createLessons(path.join(process.env.SQUAD_ROOT || path.join(app.getPath("documents"), "ClaudeSquad"), "_Cerveau"));
-const agents = createAgents({ onAttention, accounts, roles, settings, services, library, links, lessons, connectors, projectsRoot: process.env.SQUAD_ROOT || path.join(app.getPath("documents"), "ClaudeSquad"), configDir: path.join(app.getPath("userData"), "mcp"), dataDir: app.getPath("userData"), emit });
+const agents = createAgents({ onAttention, onFinished, accounts, roles, settings, services, library, links, lessons, connectors, projectsRoot: process.env.SQUAD_ROOT || path.join(app.getPath("documents"), "ClaudeSquad"), configDir: path.join(app.getPath("userData"), "mcp"), dataDir: app.getPath("userData"), emit });
 require("../skills/ipc").init({ ipcMain, dataDir: app.getPath("userData") });
 // catalogue skills + MCP : une demande d agent passe toujours par une boite de confirmation du joueur
 const catalog = require("./catalog").createCatalog({
@@ -192,6 +204,11 @@ ipcMain.handle("agents:resume", (_e, id, size) => agents.unpause(id, size));
 ipcMain.handle("agents:stop", (_e, id) => agents.stopAgent(id));
 ipcMain.handle("projects:pause", (_e, dir) => agents.pauseProject(dir));
 ipcMain.handle("projects:stop", (_e, dir) => agents.stopProject(dir));
+ipcMain.handle("agents:modelChoices", (_e, role, engine, dir) => agents.modelChoices(role, engine, dir));
+ipcMain.handle("agents:modelInfo", (_e, id) => agents.modelInfo(id));
+ipcMain.handle("agents:setModel", (_e, id, choice, force) => agents.setModel(id, choice, force === true));
+ipcMain.handle("relay:list", () => agents.relay.list());
+for (const name of ["start", "full", "cancel", "dismiss"]) ipcMain.handle("relay:" + name, (_e, agentId, accountId) => agents.relay[name](agentId, accountId));
 ipcMain.handle("agents:restart", (_e, id, size) => agents.restart(id, size));
 ipcMain.handle("roles:list", () => roles.list());
 // affichage seulement : titre/note des liens pré-remplis traduits s'ils sont encore ceux d'origine (links.json n'est jamais modifié)
@@ -228,7 +245,7 @@ ipcMain.handle("tools:install", async (_e, id) => {
   if (!cmd || !win || win.isDestroyed()) throw new Error(t("tools.errorInstall"));
   const label = tools.check().find((x) => x.id === id).label;
   const ask = await dialog.showMessageBox(win, {
-    type: "question", title: t("tools.title"), message: t("tools.confirm", { name: label }), detail: t("tools.confirmDetail", { command: cmd.shown }),
+    type: "question", title: t("tools.requiredTitle"), message: t("tools.confirm", { name: label }), detail: t("tools.confirmDetail", { command: cmd.shown }),
     buttons: [t("tools.install"), t("pause.cancel")], defaultId: 1, cancelId: 1, noLink: true,
   });
   if (ask.response !== 0) return { id, cancelled: true, tools: tools.check() };
@@ -246,6 +263,7 @@ ipcMain.handle("services:list", (_e, dir) => services.list(dir));
 ipcMain.handle("services:save", (_e, service) => services.save(service));
 ipcMain.handle("services:toggle", (_e, dir, id, on) => services.toggle(dir, id, on));
 ipcMain.handle("services:remove", (_e, id) => services.remove(id));
+ipcMain.handle("services:untrust", (_e, id) => services.untrust(id));
 ipcMain.handle("services:test", (_e, id) => services.test(id));
 ipcMain.handle("usage:get", () => agents.usage());
 // Réglages d'affichage : thème appliqué ici, langue et taille du texte appliquées par l'interface
@@ -278,12 +296,22 @@ ipcMain.handle("efforts:set", (_e, role, engine, effort) => settings.setEffort(r
 ipcMain.handle("codexRights:list", () => settings.codexRights());
 ipcMain.handle("codexRights:set", (_e, role, key, value) => settings.setCodexRight(role, key, value));
 // liens cliqués dans un terminal : chemins relatifs au dossier du projet de l'agent (terminal de connexion : aucun)
-const terminalLinks = require("./terminal-links").createTerminalLinks({ shell, baseOf: (id) => {
+const terminalLinks = require("./terminal-links").createTerminalLinks({ shell, confirm: async ({ kind, target, host, shown }) => {
+  if (!win) return false;
+  const web = kind === "web";
+  const r = await dialog.showMessageBox(win, {
+    type: "warning", title: t("errors.dialog.linkTitle"),
+    message: web ? t("errors.dialog.linkWeb", { host }) : t("errors.dialog.linkPath"),
+    detail: (web && shown ? t("errors.dialog.linkShown", { shown }) + "\n" : "") + (target.length > 600 ? target.slice(0, 600) + "…" : target),
+    buttons: [t("errors.dialog.linkCancel"), t("errors.dialog.linkOpen")], defaultId: 0, cancelId: 0, noLink: true,
+  });
+  return r.response === 1;
+}, baseOf: (id) => {
   const agent = agents.list().find((a) => a.id === id);
   return agent ? agents.folderOf(agent.projectDir) : null;
 } });
 ipcMain.handle("term:resolveLinks", (_e, id, texts) => terminalLinks.resolve(id, texts));
-ipcMain.handle("term:openLink", (_e, id, text) => terminalLinks.open(id, text));
+ipcMain.handle("term:openLink", (_e, id, text, shown) => terminalLinks.open(id, text, shown));
 ipcMain.on("term:write", (_e, id, data) => (accounts.isLogin(id) ? accounts.write(id, data) : agents.write(id, data)));
 ipcMain.on("term:resize", (_e, id, cols, rows) => (accounts.isLogin(id) ? accounts.resize(id, cols, rows) : agents.resize(id, cols, rows)));
 ipcMain.on("term:kill", (_e, id) => (accounts.isLogin(id) ? accounts.close(id) : agents.kill(id))); // ✕ : retiré aussi de l'équipe mémorisée
@@ -308,9 +336,7 @@ function createWindow() {
   if (fs.existsSync(page)) win.loadFile(page);
   else win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent("<h2 style='color:#eee;font-family:sans-serif'>" + brand.NAME + " : l'interface n'est pas encore là.</h2>"));
   // la fenêtre ne quitte jamais notre page ; les liens web s'ouvrent dans le navigateur
-  // micro et caméra : refusés (l'app n'en a pas besoin) ; le reste garde le comportement par défaut
-  win.webContents.session.setPermissionRequestHandler((wc, permission, cb) => cb(permission !== "media"));
-  win.webContents.session.setPermissionCheckHandler((wc, permission) => permission !== "media");
+  require("./permissions").apply(win.webContents.session);
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: "deny" }; });
   win.on("closed", () => { win = null; });

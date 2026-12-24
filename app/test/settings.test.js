@@ -16,7 +16,7 @@ function setup(t) {
 test("valeurs par défaut sans fichier, et lire n'écrit rien", (t) => {
   const { file, s } = setup(t);
   assert.equal(s.limit(), 150000);
-  assert.deepEqual(s.prefs(), { language: "system", theme: "system", viewMode: "grid", notifications: true, menuHidden: [], checkUpdatesOnStartup: true, termFontSize: 13 });
+  assert.deepEqual(s.prefs(), { language: "system", theme: "system", viewMode: "grid", notifications: true, notifyDone: true, menuHidden: [], checkUpdatesOnStartup: true, termFontSize: 13 });
   assert.equal(fs.existsSync(file), false);
 });
 

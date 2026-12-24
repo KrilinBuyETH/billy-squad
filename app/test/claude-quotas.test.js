@@ -63,9 +63,13 @@ test("mesures isolées par compte Claude, suppression du compte, aucun contrôle
   accounts.add("codex", "Autre");
   statusline(accounts.claudeQuotaFile("principal-claude"), { rate_limits: rateLimits() });
   statusline(accounts.claudeQuotaFile(custom.id), { rate_limits: rateLimits(15, 20) });
+  function dated(id, limits) {
+    const measuredAt = Math.trunc(fs.statSync(accounts.claudeQuotaFile(id)).mtimeMs);
+    return { id, primary: { ...limits.primary, measuredAt }, secondary: { ...limits.secondary, measuredAt } };
+  }
   assert.deepEqual(accounts.claudeQuotas(), [
-    { id: "principal-claude", ...expected() },
-    { id: custom.id, ...expected(15, 20) },
+    dated("principal-claude", expected()),
+    dated(custom.id, expected(15, 20)),
   ]);
   assert.equal(checks, 0);
   accounts.remove(custom.id);

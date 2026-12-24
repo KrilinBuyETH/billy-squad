@@ -17,6 +17,7 @@
 
   // Rôles du catalogue : libellé et description traduits par id (roles.<id>.label / .desc).
   // Rôle créé par le joueur, ou clé absente : texte d'origine.
+  window.accountDisplayName = (account) => ["principal-claude", "principal-codex"].includes(account.id) ? t("accounts.primaryName") : account.label;
   const known = (key) => current[key] !== undefined || base[key] !== undefined;
   window.roleLabel = (r) => (!r.custom && known("roles." + r.id + ".label") ? t("roles." + r.id + ".label") : r.label);
   window.roleDesc = (r) => (!r.custom && known("roles." + r.id + ".desc") ? t("roles." + r.id + ".desc") : r.description || "");

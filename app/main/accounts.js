@@ -82,9 +82,20 @@ function createAccounts({ dataDir, emit = () => {}, pty = null, findEngine = nul
 
   // Fichier de mesures appartenant à Billy Squad, distinct du dossier Claude et des réglages.
   const claudeQuotaFile = (id) => typeof id === "string" && /^[a-z0-9-]+$/.test(id) ? path.join(dataDir, "claude-quotas", `${id}.json`) : null;
-  const claudeQuotas = () => all().filter((a) => a.engine === "claude").map((a) => ({
-    id: a.id, ...readClaudeAccountLimits(claudeQuotaFile(a.id)),
-  }));
+  const claudeQuotas = () => all().filter((a) => a.engine === "claude").map((a) => {
+    const file = claudeQuotaFile(a.id);
+    const limits = readClaudeAccountLimits(file);
+    // Claude écrit les deux fenêtres ensemble. La date du fichier est une approximation.
+    if (limits.primary || limits.secondary) {
+      try {
+        const measuredAt = Math.trunc(fs.statSync(file).mtimeMs);
+        if (measuredAt > 0) {
+          for (const limit of Object.values(limits)) if (limit) limit.measuredAt = measuredAt;
+        }
+      } catch { /* Fichier supprimé entre les deux lectures, date inconnue. */ }
+    }
+    return { id: a.id, ...limits };
+  });
 
   // Dossier d'un compte nouveau : seulement ce qui ne contient aucun secret.
   function seed(a) {

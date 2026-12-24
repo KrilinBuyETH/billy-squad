@@ -60,13 +60,13 @@ test("lignes coupées par le terminal recollées, caractères larges compris", a
 });
 
 function setup(t, options = {}) {
-  const dir = tempDir(t), calls = [];
+  const dir = tempDir(t), calls = [], asked = [];
   const shell = {
     openExternal: async (u) => { calls.push(["web", u]); },
     openPath: async (p) => { calls.push(["dossier", p]); return options.problem || ""; },
     showItemInFolder: (p) => { calls.push(["montre", p]); },
   };
-  return { dir: fs.realpathSync(dir), calls, links: createTerminalLinks({ shell, baseOf: (id) => (id === "a" ? fs.realpathSync(dir) : null), ...options }) };
+  return { dir: fs.realpathSync(dir), calls, asked, links: createTerminalLinks({ shell, confirm: async (q) => { asked.push(q); return options.answer !== false; }, baseOf: (id) => (id === "a" ? fs.realpathSync(dir) : null), ...options }) };
 }
 
 test("ouverture : dossier ouvert, fichier seulement montré, jamais lancé", async (t) => {
@@ -97,7 +97,7 @@ test("web : http et https seulement", async (t) => {
   }
   assert.deepEqual(calls, []);
   const failing = createTerminalLinks({ shell: { openExternal: async () => { throw new Error("non"); } } });
-  assert.deepEqual(await failing.open("a", "https://a.fr"), { error: "failed" });
+  assert.deepEqual(await failing.open("a", "https://a.fr", "https://a.fr"), { error: "failed" });
 });
 
 test("réseau, périphériques et flux cachés refusés avant tout accès au disque", async (t) => {
@@ -140,4 +140,48 @@ test("Mac : application ou paquet montré, dossier normal ouvert ; ~ et nom d'h�
   });
   for (const p of ["Piege.app", "cache", "~/Jeu", "file://mac.local/Users/moi"]) assert.deepEqual(await links.open("a", p), { ok: true });
   assert.deepEqual(calls, [["montre", "/Jeu/Piege.app"], ["montre", "/Jeu/cache"], ["dossier", "/Users/moi/Jeu/"], ["dossier", "/Users/moi/"]]);
+});
+
+test("web : question avec le vrai hôte si le texte affiché dit autre chose ou si l'adresse contient un identifiant", async (t) => {
+  const no = setup(t, { answer: false }), yes = setup(t);
+  for (const [url, shown] of [["https://a.fr/x", "https://a.fr/x"], ["https://a.fr", "a.fr"], ["https://a.fr/x/", "https://a.fr/x"]]) assert.deepEqual(await no.links.open("a", url, shown), { ok: true }, shown);
+  assert.equal(no.asked.length, 0);
+  no.calls.length = 0;
+  const odd = [["https://evil.example/", "https://github.com", "evil.example"], ["https://github.com@evil.example/", "https://github.com@evil.example/", "evil.example"], ["https://evil.example/", "clique ici", "evil.example"], ["https://a.fr/", undefined, "a.fr"], ["https://xn--gthub-cta.com/", "https://github.com/", "xn--gthub-cta.com"]];
+  for (const [url, shown, host] of odd) {
+    assert.deepEqual(await no.links.open("a", url, shown), { error: "cancelled" }, url);
+    assert.equal(no.asked.at(-1).host, host);
+  }
+  assert.deepEqual(no.calls, []);
+  await yes.links.open("a", ...odd[0]);
+  assert.deepEqual(yes.calls, [["web", "https://evil.example/"]]);
+});
+
+test("chemins : direct dans le projet, question dehors (.., préfixe voisin, lien sortant, terminal sans projet)", { skip: process.platform === "win32" }, async (t) => {
+  const root = fs.realpathSync(tempDir(t)), base = path.join(root, "projet"), calls = [], asked = [];
+  for (const d of ["projet/src", "projet-autre", "dehors"]) fs.mkdirSync(path.join(root, d), { recursive: true });
+  fs.symlinkSync(path.join(root, "dehors"), path.join(base, "sortie"));
+  fs.symlinkSync(path.join(base, "src"), path.join(base, "interne"));
+  const shell = { openPath: async (p) => { calls.push(p); return ""; }, showItemInFolder: (p) => calls.push(p), openExternal: async (u) => calls.push(u) };
+  const links = createTerminalLinks({ shell, baseOf: (id) => (id === "a" ? base : null), home: root, confirm: async (q) => { asked.push(q.target); return false; } });
+  for (const p of [".", "src", path.join(base, "src"), "interne", "src/../src"]) assert.deepEqual(await links.open("a", p), { ok: true }, p);
+  assert.equal(asked.length, 0);
+  calls.length = 0;
+  for (const p of ["..", "../projet-autre", path.join(root, "projet-autre"), "sortie", "~/dehors", "/"]) assert.deepEqual(await links.open("a", p), { error: "cancelled" }, p);
+  assert.deepEqual(await links.open("connexion", base), { error: "cancelled" });
+  assert.equal(asked.length, 7);
+  assert.equal(asked[3], path.join(root, "dehors"));
+  assert.deepEqual(calls, []);
+});
+
+test("permissions de la fenêtre : copie de texte seulement", () => {
+  const { apply } = require("../main/permissions");
+  let request, check;
+  apply({ setPermissionRequestHandler: (f) => { request = f; }, setPermissionCheckHandler: (f) => { check = f; } });
+  for (const p of ["media", "geolocation", "notifications", "clipboard-read", "openExternal", "fullscreen", "hid", "inconnue"]) {
+    assert.equal(check(null, p), false, p);
+    request(null, p, (ok) => assert.equal(ok, false, p));
+  }
+  assert.equal(check(null, "clipboard-sanitized-write"), true);
+  request(null, "clipboard-sanitized-write", (ok) => assert.equal(ok, true));
 });

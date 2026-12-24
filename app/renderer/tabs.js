@@ -77,7 +77,9 @@
     bar.textContent = "";
     for (const [id, tile] of list) {
       const name = tile.el.querySelector(".tile-name").textContent;
-      const engine = tile.el.querySelector(".badge").textContent;
+      const badge = tile.el.querySelector(".badge");
+      const engine = badge.title || badge.textContent;
+      const engineLabel = badge.textContent === "Claude Code" ? "Claude" : badge.textContent;
       const b = el("button", "tab" + (id === active ? " on" : ""));
       b.type = "button";
       b.classList.toggle("unseen", unseen.has(id));
@@ -90,14 +92,16 @@
         tile.el.setAttribute("role", "tabpanel");
         tile.el.setAttribute("aria-labelledby", b.id);
       }
-      b.title = name + "\n" + t("tabs.moveHint"); // nom complet : il peut être coupé dans l'onglet
+      b.title = name + " — " + engine + "\n" + t("tabs.moveHint"); // nom complet : il peut être coupé dans l'onglet
       b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", id === active ? "true" : "false");
       b.setAttribute("aria-keyshortcuts", "Alt+ArrowLeft Alt+ArrowRight");
-      b.style.setProperty("--role", getComputedStyle(tile.el).getPropertyValue("--role"));
+      const tileStyle = getComputedStyle(tile.el);
+      b.style.setProperty("--role", tileStyle.getPropertyValue("--role"));
+      b.style.setProperty("--engine", tileStyle.getPropertyValue("--engine"));
       const dot = el("span", "dot " + (tile.state || ""));
       dot.title = statusText(tile.state);
-      b.append(dot, el("span", "tab-name", name), el("span", "tab-engine", engine));
+      b.append(dot, el("span", "tab-name", name), el("span", "tab-engine", engineLabel));
       if (waiting(tile)) {
         const w = el("span", "tab-wait", "⚠");
         w.title = t("tabs.waiting");

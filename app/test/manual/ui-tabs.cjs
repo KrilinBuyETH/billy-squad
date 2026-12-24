@@ -1,8 +1,9 @@
 "use strict";
 // Essai réel de la vue Onglets : vraie interface, faux agents, données temporaires. Ne touche pas à Billy installé.
 // Lancer depuis app/ : npx electron test/manual/ui-tabs.cjs [dossier-captures]
-// UI_PART=lignes : seulement l'essai avec beaucoup d'onglets. Laisser la fenêtre au premier plan (perdre le focus annule un glisser).
-const { app, BrowserWindow, ipcMain } = require("electron");
+// UI_PART=lignes : seulement l'essai avec beaucoup d'onglets.
+const { app, ipcMain } = require("electron");
+const { testWindow } = require("./window.cjs");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -73,7 +74,7 @@ async function load() {
 }
 
 app.whenReady().then(async () => {
-  win = new BrowserWindow({ width: 1300, height: 800, show: true, webPreferences: { preload: path.join(APP, "preload.js"), backgroundThrottling: false } });
+  win = await testWindow({ width: 1300, height: 800, webPreferences: { preload: path.join(APP, "preload.js") } });
   win.webContents.on("console-message", (e) => { if (e.level === "error") console.log("console :", e.message); });
   team(["chef", "dev", "web", "testeur"]);
   await load();

@@ -4,6 +4,8 @@
 
 const fs = require("fs");
 const path = require("path");
+const { tOr } = require("./i18n");
+const { "errors.brain.unknown": unknownNote } = require("../renderer/i18n/fr.json");
 
 const MAX_NOTES = 3000;
 const MAX_BYTES = 512 * 1024;   // taille lue par note (le reste est ignoré pour les liens et l'aperçu)
@@ -111,7 +113,7 @@ function createBrain(dir, shell) {
   let known = new Map(); // id -> chemin absolu
   const full = (id) => {
     const rel = String(id || "");
-    if (!known.has(rel)) throw new Error("Note inconnue");
+    if (!known.has(rel)) throw new Error(tOr("errors.brain.unknown", unknownNote));
     return known.get(rel);
   };
   return {

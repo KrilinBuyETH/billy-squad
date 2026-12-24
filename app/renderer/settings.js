@@ -10,6 +10,7 @@
   const fill = (p) => {
     $("set-language").value = p.language;
     $("set-theme").value = p.theme;
+    $("set-notify-done").checked = p.notifyDone !== false;
     $("set-notify").checked = p.notifications !== false;
     $("set-updates-startup").checked = p.checkUpdatesOnStartup !== false;
     size.value = p.termFontSize;
@@ -47,6 +48,7 @@
     dialog.showModal();
   };
   $("set-language").onchange = (e) => save("language", e.target.value);
+  $("set-notify-done").onchange = (e) => save("notifyDone", e.target.checked);
   $("set-notify").onchange = (e) => save("notifications", e.target.checked);
   $("set-updates-startup").onchange = (e) => save("checkUpdatesOnStartup", e.target.checked);
   $("set-theme").onchange = (e) => save("theme", e.target.value);

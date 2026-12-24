@@ -1,6 +1,7 @@
 // Liens cliqués dans un terminal. Le texte vient d'un programme : il n'est jamais fiable, tout est revérifié ici.
 // - web : http et https seulement ;
 // - dossier : ouvert dans l'explorateur ; fichier : montré dans son dossier, jamais lancé ;
+// - texte différent de la cible, identifiant dans l'adresse ou chemin hors du projet : le joueur confirme d'abord ;
 // - chemins réseau refusés avant tout accès au disque (Windows enverrait les identifiants du joueur au serveur).
 "use strict";
 const fs = require("fs");
@@ -11,7 +12,8 @@ const MAX_LENGTH = 4096, MAX_ITEMS = 64;
 const NETWORK = /^[\\/]{2}/; // \\serveur, //serveur, \\?\, \\.\
 const DEVICE = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])[ .]*(\.|$)/i;
 
-function createTerminalLinks({ shell, baseOf = () => null, platform = process.platform, home = os.homedir(), hostname = os.hostname(), lstat = fs.promises.lstat, readlink = fs.promises.readlink }) {
+// confirm({ kind: "web" | "path", target, host, shown }) → Promise<boolean>
+function createTerminalLinks({ shell, confirm = async () => false, baseOf = () => null, platform = process.platform, home = os.homedir(), hostname = os.hostname(), lstat = fs.promises.lstat, readlink = fs.promises.readlink }) {
   const win = platform === "win32";
   const P = win ? path.win32 : path.posix;
 
@@ -91,14 +93,38 @@ function createTerminalLinks({ shell, baseOf = () => null, platform = process.pl
     return !!P.extname(name) || !!(await find(P.join(dir, "Contents")));
   }
 
-  // Renvoie { ok: true } ou { error: "blocked" | "missing" | "failed" }.
-  async function open(id, text) {
+  let asking = false; // une seule question à la fois
+  async function accepted(question) {
+    if (asking) return false;
+    asking = true;
+    try { return (await confirm(question)) === true; } finally { asking = false; }
+  }
+
+  // Le texte affiché est-il bien cette adresse ? (protocole et « / » final facultatifs)
+  function sameAddress(shown, url) {
+    const text = String(shown || "").trim();
+    if (!text || /\s/.test(text)) return false;
+    try { return new URL(/^https?:\/\//i.test(text) ? text : url.protocol + "//" + text).href.replace(/\/$/, "") === url.href.replace(/\/$/, ""); } catch (e) { return false; }
+  }
+
+  // Emplacement réel (liens suivis) dans le dossier réel du projet ?
+  async function inProject(target, base) {
+    const root = base && P.isAbsolute(base) && await find(P.normalize(base));
+    if (!root || !root.dir) return false;
+    const rel = P.relative(root.path, target);
+    return rel !== ".." && !rel.startsWith(".." + P.sep) && !P.isAbsolute(rel);
+  }
+
+  // shown : texte affiché dans le terminal. Renvoie { ok: true } ou { error: "blocked" | "missing" | "failed" | "cancelled" }.
+  async function open(id, text, shown) {
     try {
       if (typeof text === "string" && /^https?:/i.test(text)) {
         if (text.length > MAX_LENGTH || /[\x00-\x20\x7f]/.test(text)) return { error: "blocked" };
         let url;
         try { url = new URL(text); } catch (e) { return { error: "blocked" }; }
         if (!["http:", "https:"].includes(url.protocol)) return { error: "blocked" };
+        if ((url.username || url.password || !sameAddress(shown, url))
+          && !(await accepted({ kind: "web", target: url.href, host: url.host, shown: String(shown || "").slice(0, 200) }))) return { error: "cancelled" };
         await shell.openExternal(url.href);
         return { ok: true };
       }
@@ -106,6 +132,12 @@ function createTerminalLinks({ shell, baseOf = () => null, platform = process.pl
       if (!p) return { error: "blocked" };
       const found = await find(p);
       if (!found) return { error: "missing" };
+      if (!(await inProject(found.path, baseOf(id)))) {
+        if (!(await accepted({ kind: "path", target: found.path }))) return { error: "cancelled" };
+        // le chemin a pu changer pendant la question
+        const again = await find(p);
+        if (!again || again.path !== found.path || again.dir !== found.dir) return { error: "missing" };
+      }
       if (!found.dir || await launchable(found.path)) { shell.showItemInFolder(found.path); return { ok: true }; }
       // séparateur final : sans lui, Windows peut lancer « outil.exe » placé à côté du dossier « outil »
       const problem = await shell.openPath(found.path.endsWith(P.sep) ? found.path : found.path + P.sep);

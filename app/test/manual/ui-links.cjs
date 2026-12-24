@@ -1,7 +1,8 @@
 "use strict";
 // Essai réel des liens du terminal : vraie interface, vraies souris et xterm, faux agent, faux shell (rien ne s'ouvre), dossier temporaire.
 // Lancer depuis app/ : npx electron test/manual/ui-links.cjs
-const { app, BrowserWindow, ipcMain } = require("electron");
+const { app, ipcMain } = require("electron");
+const { testWindow } = require("./window.cjs");
 const fs = require("fs"), os = require("os"), path = require("path");
 const APP = path.join(__dirname, "..", "..");
 const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "billy-ui-links-")));
@@ -10,7 +11,7 @@ const DIR = path.join(tmp, "Mon jeu");
 fs.mkdirSync(path.join(DIR, "src"), { recursive: true });
 fs.writeFileSync(path.join(DIR, "src", "a.bat"), "x");
 const opened = [], written = [];
-const links = require("../../main/terminal-links").createTerminalLinks({ baseOf: () => DIR, shell: {
+const links = require("../../main/terminal-links").createTerminalLinks({ confirm: async (q) => { opened.push("question " + (q.host || q.target) + " « " + (q.shown || "") + " »"); return true; }, baseOf: () => DIR, shell: {
   openExternal: async (u) => { opened.push("web " + u); }, openPath: async (p) => { opened.push("dossier " + p); return ""; }, showItemInFolder: (p) => opened.push("montre " + p) } });
 const texts = (l) => JSON.parse(fs.readFileSync(path.join(APP, "renderer", "i18n", l + ".json"), "utf8"));
 const answers = {
@@ -48,7 +49,7 @@ const note = () => js(`(() => { const n = document.querySelector(".term-link-not
 const mouseMode = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
 const src = path.join(DIR, "src");
 app.whenReady().then(async () => {
-  win = new BrowserWindow({ show: false, width: 1200, height: 800, webPreferences: { preload: path.join(APP, "preload.js"), sandbox: true, offscreen: true } });
+  win = await testWindow({ width: 1200, height: 800, webPreferences: { preload: path.join(APP, "preload.js"), sandbox: true } });
   await win.loadFile(path.join(APP, "renderer", "index.html"));
   for (let i = 0; i < 50 && !(await js("!!window.squadReady")); i++) await wait(100);
   await js(`document.querySelectorAll("dialog[open]").forEach((d) => d.close())`);
@@ -62,7 +63,7 @@ app.whenReady().then(async () => {
     check(mode + " : dossier avec espace", await click(5, 1), ["dossier " + src + path.sep]);
     check(mode + " : fichier montré", await click(2, 2), ["montre " + path.join(src, "a.bat")]);
     check(mode + " : chemin absent, rien", await click(2, 3), []);
-    check(mode + " : lien OSC 8", await click(1, 4), ["web https://b.fr/"]);
+    check(mode + " : lien OSC 8", await click(1, 4), ["question b.fr « doc »", "web https://b.fr/"]);
     check(mode + " : OSC 8 javascript refusé", await click(6, 4), []);
     check(mode + " : message", /^Lien refusé/.test(await note()), true);
     if (on) { await click(1, 0); check(mode + " : clic hors lien transmis au programme", written.length > 0, true); }

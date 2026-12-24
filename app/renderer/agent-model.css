@@ -1,0 +1,37 @@
+/* Modèle et effort d'un agent : bouton d'en-tête et menu (agent-model.js) */
+.agent-model {
+  display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 44px; max-width: 170px;
+  padding: 2px 8px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel); color: var(--text); font: inherit; font-size: 12px; cursor: pointer;
+}
+.agent-model:hover:not(:disabled) { border-color: var(--accent); }
+.agent-model:disabled { opacity: .6; cursor: progress; }
+.agent-model-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-model-arrow { flex: none; }
+@container (max-width: 480px) { .agent-model { max-width: 84px; padding: 2px 5px; } }
+
+.agent-model-menu {
+  position: fixed; z-index: var(--z-menu); min-width: 210px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto;
+  padding: 6px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); color: var(--text); font-size: 13px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+.agent-model-group + .agent-model-group { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.agent-model-title { padding: 2px 8px; font-size: 12px; font-weight: 700; }
+.agent-model-item {
+  display: flex; gap: 6px; width: 100%; padding: 4px 8px; border: 0; border-radius: 6px;
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.agent-model-item:hover { background: var(--line); }
+.agent-model-mark { flex: none; width: 1em; }
+.agent-model-apply { justify-content: center; margin-top: 6px; border: 1px solid var(--text); font-weight: 600; }
+.agent-model-apply[aria-disabled="true"] { border-color: var(--line); color: var(--muted); font-weight: 400; cursor: default; }
+.agent-model:focus-visible, .agent-model-item:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+
+/* Le bouton prend de la place : les mots Pause/Arrêter s'effacent plus tôt, puis les commandes passent à la ligne (zoom 200 %). */
+.tile-buttons { min-width: 0; max-width: 100%; }
+@container (max-width: 620px) { .tile-head .word { display: none; } }
+@container (max-width: 300px) { .tile-buttons { flex-wrap: wrap; justify-content: flex-end; } }
+
+/* Barre du haut : prochain agent */
+#next-model { display: inline-flex; min-width: 0; }
+#next-model .agent-model { max-width: 200px; padding: 7px 12px; font-size: inherit; }

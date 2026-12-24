@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="mac.css">
   <link rel="stylesheet" href="settings.css">
   <link rel="stylesheet" href="brain.css">
+  <link rel="stylesheet" href="agent-model.css">
+  <link rel="stylesheet" href="relay.css">
 </head>
 <body class="apple">
   <header>
@@ -45,6 +47,7 @@
       </span>
       <label><span data-i18n="header.role">Rôle</span> <select id="role"></select></label>
       <label><span data-i18n="header.engine">Assistant</span> <select id="engine"></select></label>
+      <span id="next-model"></span>
       <label id="account-wrap" hidden><span data-i18n="header.account">Compte</span> <select id="account"></select></label>
       <div class="open-group">
         <div id="quota-total" class="quota-total" role="button" tabindex="0" hidden></div>
@@ -314,6 +317,7 @@
           <option value="0" data-i18n="reader.off">Désactivé</option>
         </select></label>
       <label class="settings-check notif"><input type="checkbox" id="set-notify"> <span data-i18n="settings.notifications">Prévenir quand un agent attend ma réponse</span></label>
+      <label class="settings-check notif"><input type="checkbox" id="set-notify-done"> <span data-i18n="settings.notifyDone">Prévenir quand un agent a fini</span></label>
       <label class="settings-check"><input type="checkbox" id="set-updates-startup"> <span data-i18n="updates.startup">Vérifier les mises à jour au démarrage</span></label>
       <div class="settings-row">
         <button id="updates-check" type="button" class="btn" data-i18n="updates.check" disabled>Rechercher une mise à jour</button>
@@ -372,7 +376,7 @@
   </dialog>
   <dialog id="tools-box" aria-labelledby="tools-title">
     <form method="dialog">
-      <h2 id="tools-title" data-i18n="tools.title">Outils nécessaires</h2>
+      <h2 id="tools-title" data-i18n="tools.requiredTitle">Outils nécessaires</h2>
       <p class="muted" data-i18n="tools.intro"></p>
       <ul id="tools-list"></ul>
       <p id="tools-status" class="muted small-text" role="status" aria-live="polite"></p>
@@ -402,6 +406,7 @@
   <script src="i18n.js"></script>
   <script src="terminal-theme.js"></script>
   <script src="terminal-links.js"></script>
+  <script src="agent-model.js"></script>
   <script src="app.js"></script>
   <script src="data-notice.js"></script>
   <script src="usage.js"></script>
@@ -409,6 +414,7 @@
   <script src="links.js"></script>
   <script src="brain.js"></script>
   <script src="accounts.js"></script>
+  <script src="relay.js"></script>
   <script src="about.js"></script>
   <script src="tools.js"></script>
   <script src="guide-auto.js"></script>

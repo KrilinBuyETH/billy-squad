@@ -121,6 +121,7 @@ function createSettings(dataDir, cacheFile) {
       theme: CHOICES.theme.includes(r.theme) ? r.theme : "system",
       viewMode: CHOICES.viewMode.includes(r.viewMode) ? r.viewMode : "grid",
       notifications: r.notifications !== false, // alertes « attend ta réponse » : activées par défaut
+      notifyDone: r.notifyDone !== false, // alertes « a fini » : activées par défaut
       menuHidden: Array.isArray(r.menuHidden) ? r.menuHidden.filter((x) => MENU.includes(x)) : [],
       checkUpdatesOnStartup: r.checkUpdatesOnStartup !== false,
       termFontSize: Number.isInteger(r.termFontSize) && r.termFontSize >= FONT.min && r.termFontSize <= FONT.max ? r.termFontSize : FONT.def,
@@ -130,7 +131,7 @@ function createSettings(dataDir, cacheFile) {
     if (key === "termFontSize") {
       value = Math.round(Number(value));
       if (!(value >= FONT.min && value <= FONT.max)) throw new Error(t("errors.settings.fontSize", { min: FONT.min, max: FONT.max }));
-    } else if (key === "notifications") {
+    } else if (key === "notifications" || key === "notifyDone") {
       value = !!value;
     } else if (key === "checkUpdatesOnStartup") {
       if (typeof value !== "boolean") throw new Error(t("errors.settings.unknown"));
@@ -141,7 +142,7 @@ function createSettings(dataDir, cacheFile) {
     write({ ...read(), [key]: value });
     return prefs();
   }
-  return { limit, setLimit, models, model, setModel, modelCatalog: () => modelCatalog(cacheFile), efforts, effort, setEffort, effortChoices, effortCatalog: () => effortCatalog(cacheFile), codexRights, codexRight, setCodexRight, prefs, setPref };
+  return { limit, setLimit, models, model, setModel, modelCatalog: () => modelCatalog(cacheFile), efforts, effort, setEffort, effortChoices, effortCatalog: () => effortCatalog(cacheFile), effortsFor: (engine, model) => effortLevels(engine, model, cacheFile), codexRights, codexRight, setCodexRight, prefs, setPref };
 }
 
 module.exports = { createSettings, MODEL, EFFORTS, SANDBOX_MODES, APPROVAL_POLICIES };

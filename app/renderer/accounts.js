@@ -2,16 +2,67 @@
 // ajout, connexion et suppression. Changer le compte d'un agent le relance : il reprend sa conversation.
 "use strict";
 
-function accountQuotaIndicator(limits, locale) {
-  const percent = (limit) => Number.isFinite(limit?.percent) ? Math.min(100, Math.max(0, limit.percent)) : null;
+function quotaLeft(limit, now) {
+  if (!Number.isFinite(limit?.percent) || (limit.resetsAt > 0 && limit.resetsAt <= now)) return null;
+  return Math.min(100, Math.max(0, 100 - limit.percent));
+}
+
+function quotaRemainingText(left, locale, translate) {
+  if (left === null) return translate("accounts.quotaNoData");
+  if (left === 0) return translate("accounts.quotaEmpty");
+  return translate("accounts.quotaUsage", { left: left.toLocaleString(locale, { maximumFractionDigits: 2 }) });
+}
+
+function accountQuotaIndicator(limits, locale, now = Date.now()) {
   const display = (value) => value === null ? "—" : Math.round(value).toLocaleString(locale) + " %";
-  const primary = percent(limits?.primary);
-  const secondary = percent(limits?.secondary);
+  const primary = quotaLeft(limits?.primary, now);
+  const secondary = quotaLeft(limits?.secondary, now);
   const resetsAt = limits?.primary?.resetsAt;
-  const reset = Number.isFinite(resetsAt) && resetsAt > 0 && resetsAt <= 8.64e15
+  const reset = primary !== null && Number.isFinite(resetsAt) && resetsAt > now && resetsAt <= 8.64e15
     ? new Date(resetsAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "—";
   return { fill: primary, primary: display(primary), secondary: display(secondary), reset };
 }
+
+// La fenêtre la plus contraignante détermine la marge. Ne pas recommander un compte incomplet.
+function bestQuota(accounts, data, now) {
+  let best = 0;
+  const ids = new Set();
+  for (const account of accounts) {
+    if (!account.connected) continue;
+    const limits = data.get(account.id);
+    const score = Math.min(quotaLeft(limits?.primary, now) ?? 0, quotaLeft(limits?.secondary, now) ?? 0);
+    if (!score || score < best) continue;
+    if (score > best) ids.clear();
+    best = score;
+    ids.add(account.id);
+  }
+  return ids;
+}
+
+function quotaSummary(limits, now, locale, translate) {
+  const unknown = translate("accounts.quotaNoData");
+  const date = (ms) => new Date(ms).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
+  function describe(limit) {
+    const left = quotaLeft(limit, now);
+    if (left === null) return null;
+    let text = quotaRemainingText(left, locale, translate);
+    if (left === 0 && limit.resetsAt > now && limit.resetsAt <= 8.64e15) {
+      text += " · " + translate("accounts.quotaBack", { date: date(limit.resetsAt) });
+    }
+    const at = limit.measuredAt;
+    const age = !Number.isFinite(at) || at <= 0 || at > now ? translate("accounts.quotaUndated")
+      : now - at >= 15 * 60000 ? translate("accounts.quotaOld", { date: date(at) }) : "";
+    return { text, age };
+  }
+  const primary = describe(limits?.primary);
+  const secondary = describe(limits?.secondary);
+  if (!primary && !secondary) return unknown;
+  const shared = primary && secondary && primary.age === secondary.age ? primary.age : "";
+  const format = (part) => !part ? unknown : part.text + (part.age && !shared ? " (" + part.age + ")" : "");
+  return translate("accounts.quotaWindows", { primary: format(primary), secondary: format(secondary) })
+    + (shared ? " · " + shared : "");
+}
+
 // Total par assistant : marge restante moyenne (100 - % utilisé) des comptes mesurés, + compte le plus chargé.
 // Mesure périmée (remise à zéro passée) ou absente : exclue, jamais comptée comme 0 %.
 function totalQuotas(accounts, limitsById, now) {
@@ -42,7 +93,7 @@ function totalQuotas(accounts, limitsById, now) {
   }
   return out;
 }
-if (typeof module !== "undefined" && module.exports) module.exports = { accountQuotaIndicator, totalQuotas };
+if (typeof module !== "undefined" && module.exports) module.exports = { accountQuotaIndicator, totalQuotas, bestQuota, quotaSummary, quotaLeft, quotaRemainingText };
 
 if (typeof window !== "undefined") (() => {
   const api = window.squad && window.squad.accounts;
@@ -52,20 +103,58 @@ if (typeof window !== "undefined") (() => {
   const byAgent = new Map(); // id d'agent → agent (avec .account)
   let agentRevision = 0;
   const ofEngine = (engine) => accounts.filter((a) => a.engine === engine);
-  const label = (a) => (a.connected ? "● " : "○ ") + a.label + (a.principal ? t("accounts.principal") : "");
+  const label = (a) => accountDisplayName(a) + " · " + t(a.connected ? "accounts.connected" : "accounts.disconnected");
 
   // --- barre du haut : compte du projet pour l'assistant choisi ---
-  function projectAccount(engine) {
-    const p = projectInfo.get(String(projectDir || "").toLowerCase()) || {};
+  function projectAccount(engine, dir = projectDir) {
+    const p = projectInfo.get(String(dir || "").toLowerCase()) || {};
     const chosen = p.accounts && p.accounts[engine];
     return ofEngine(engine).find((a) => a.id === chosen) || ofEngine(engine).find((a) => a.principal);
   }
 
+  function accountText(account, now = Date.now()) {
+    if (!account) return t("accounts.quotaNoData");
+    return label(account) + " · " + quotaSummary(quotaData.get(account.id), now, currentLanguage(), t);
+  }
+
+  // Conserver les options et la sélection pendant une lecture locale ou une confirmation.
+  function updateOptions(select, engine, agent) {
+    const now = Date.now();
+    const list = ofEngine(engine);
+    const best = list.length > 1 ? bestQuota(list, quotaData, now) : new Set();
+    let index = 0;
+    function put(value, text) {
+      const option = select.options[index++];
+      if (!option) select.add(new Option(text, value));
+      else {
+        if (option.value !== value) option.value = value;
+        if (option.text !== text) option.text = text;
+      }
+    }
+    if (agent) put("", t("accounts.projectAccount") + " · " + accountText(projectAccount(engine, agent.projectDir), now));
+    for (const account of list) {
+      put(account.id, accountText(account, now) + (best.has(account.id) ? " · " + t("accounts.quotaBest") : ""));
+    }
+    if (select.length > index) select.length = index;
+  }
+
+  function refreshOnOpen(select, getAgent) {
+    function open() {
+      const agent = getAgent?.();
+      updateOptions(select, agent?.engine || $("engine").value, agent);
+      refreshQuotas()?.catch(() => {});
+    }
+    select.addEventListener("pointerdown", open);
+    select.addEventListener("keydown", (event) => {
+      if (!event.repeat && [" ", "Enter", "ArrowDown", "ArrowUp", "F4"].includes(event.key)) open();
+    });
+  }
+  refreshOnOpen($("account"));
+
   function renderTop() {
     const select = $("account");
     const engine = $("engine").value;
-    select.length = 0;
-    for (const a of ofEngine(engine)) select.add(new Option(label(a), a.id));
+    updateOptions(select, engine);
     const current = projectAccount(engine);
     if (current) select.value = current.id;
     select.disabled = !projectDir || !select.options.length;
@@ -74,9 +163,12 @@ if (typeof window !== "undefined") (() => {
 
   $("account").onchange = () => guarded(async () => {
     if (!projectDir) return;
-    const res = await api.setProject(projectDir, $("engine").value, $("account").value);
-    const p = projectInfo.get(String(projectDir).toLowerCase());
-    if (p) p.accounts = (res && res.accounts) || { ...(p.accounts || {}), [$("engine").value]: $("account").value };
+    const dir = projectDir, engine = $("engine").value, chosen = $("account").value;
+    const res = await api.setProject(dir, engine, chosen);
+    const p = projectInfo.get(String(dir).toLowerCase());
+    if (p) p.accounts = (res && res.accounts) || { ...(p.accounts || {}), [engine]: chosen };
+    if (dir !== projectDir || engine !== $("engine").value) return;
+    updateMenus();
     const stale = (res && res.stale) || [];
     showNote(t("accounts.projectChanged") + (stale.length ? " " + t("accounts.staleWindows", { count: stale.length }) : ""));
   });
@@ -93,7 +185,9 @@ if (typeof window !== "undefined") (() => {
     const state = accountQuotaIndicator(quotaData.get(agent.account?.id), currentLanguage());
     indicator.style.setProperty("--quota-fill", `${state.fill ?? 0}%`);
     indicator.textContent = state.fill === null ? "—" : "";
-    indicator.title = t("accounts.quotaIndicator", state);
+    const summary = quotaSummary(quotaData.get(agent.account?.id), Date.now(), currentLanguage(), t);
+    indicator.title = state.fill > 0 && state.reset !== "—"
+      ? t("accounts.quotaIndicator", { summary, reset: state.reset }) : summary;
     indicator.setAttribute("aria-label", indicator.title);
   }
 
@@ -107,28 +201,31 @@ if (typeof window !== "undefined") (() => {
       if (!select) {
         if (!options.length) continue;
         select = el("select", "account");
+        refreshOnOpen(select, () => byAgent.get(id));
         select.onchange = () => changeAgentAccount(id, select);
         tile.el.querySelector(".tile-buttons").prepend(select);
       }
       select.title = t("accounts.agentAccount");
-      select.length = 0;
-      select.add(new Option(t("accounts.projectAccount"), ""));
-      for (const a of options) select.add(new Option(label(a), a.id));
+      select.setAttribute("aria-label", select.title);
+      updateOptions(select, agent.engine, agent);
       select.value = (agent.account && agent.account.id) || "";
       select.dataset.before = select.value;
     }
   }
 
   async function changeAgentAccount(id, select) {
+    const agent = byAgent.get(id);
+    const chosen = select.value;
+    const account = chosen ? accounts.find((a) => a.id === chosen) : projectAccount(agent.engine, agent.projectDir);
     const ok = await confirmStop(
-      t("accounts.confirmSwitch", { name: byAgent.get(id).name || t("accounts.fallbackAgent") }),
+      accountText(account) + ". " + t("accounts.confirmSwitch", { name: agent.name || t("accounts.fallbackAgent") }),
       t("accounts.switchAndRestart"),
     );
     if (!ok) { select.value = select.dataset.before; return; }
     try {
       const tile = tiles.get(id);
       if (tile) tile.term.reset();
-      await api.setAgent(id, select.value || null, { cols: tile ? tile.term.cols : 80, rows: tile ? tile.term.rows : 24 });
+      await api.setAgent(id, chosen || null, { cols: tile ? tile.term.cols : 80, rows: tile ? tile.term.rows : 24 });
     } catch (e) { showError(e); select.value = select.dataset.before; }
   }
 
@@ -162,6 +259,17 @@ if (typeof window !== "undefined") (() => {
   let quotaData = new Map();
   let quotaRequest = null;
 
+  function updateMenus() {
+    updateOptions($("account"), $("engine").value);
+    for (const [id, tile] of tiles) {
+      const agent = byAgent.get(id);
+      if (!agent) continue;
+      updateQuotaIndicator(tile, agent);
+      const select = tile.el.querySelector("select.account");
+      if (select) updateOptions(select, agent.engine, agent);
+    }
+  }
+
   function renderQuotas() {
     for (const [id, cell] of quotaCells) {
       const limits = quotaData.get(id);
@@ -174,14 +282,14 @@ if (typeof window !== "undefined") (() => {
         const limit = limits[key];
         const block = el("div", "account-quota-limit");
         const label = t(title);
-        if (!limit) {
+        const left = quotaLeft(limit, Date.now());
+        if (left === null) {
           block.append(el("span", "muted", label + " · " + t("accounts.quotaNoData")));
         } else {
           const progress = el("progress");
           progress.max = 100;
-          progress.value = limit.percent;
-          const used = Math.round(limit.percent);
-          const percent = t("accounts.quotaUsage", { used, left: 100 - used });
+          progress.value = left;
+          const percent = quotaRemainingText(left, currentLanguage(), t);
           progress.setAttribute("aria-label", label);
           progress.setAttribute("aria-valuetext", percent);
           block.append(el("div", "account-quota-label", label + " · " + percent), progress);
@@ -198,7 +306,7 @@ if (typeof window !== "undefined") (() => {
   // Compteur total de l'en-tête : une ligne par assistant, caché sans mesure.
   function renderTotal() {
     const box = $("quota-total");
-    const rows = totalQuotas(accounts, quotaData, Date.now());
+    const rows = totalQuotas(accounts.map((a) => ({ ...a, label: accountDisplayName(a) })), quotaData, Date.now());
     box.replaceChildren();
     box.hidden = !rows.length;
     if (!rows.length) return;
@@ -207,7 +315,7 @@ if (typeof window !== "undefined") (() => {
     const tip = [t("accounts.totalTitle")];
     for (const r of rows) {
       const name = t(r.engine === "codex" ? "accounts.codex" : "accounts.claude");
-      const worst = t("accounts.totalWorst", { name: r.worst.name, percent: Math.round(r.worst.percent).toLocaleString(lang), window: t(r.worst.window === "primary" ? "accounts.quota5h" : "accounts.quotaWeek") });
+      const worst = t("accounts.totalWorst", { name: r.worst.name, percent: Math.round(100 - r.worst.percent).toLocaleString(lang), window: t(r.worst.window === "primary" ? "accounts.quota5h" : "accounts.quotaWeek") });
       const count = t("accounts.totalMeasured", { n: r.measured, total: r.total });
       const alert = r.level === "red" ? t("accounts.totalRed") : r.level === "orange" ? t("accounts.totalOrange") : "";
       const left = t("accounts.totalLeft", { h5: pct(r.left5h), week: pct(r.leftWeek) });
@@ -227,10 +335,7 @@ if (typeof window !== "undefined") (() => {
       quotaData = new Map(groups.flat().map((item) => [item.id, item]));
       renderQuotas();
       renderTotal();
-      for (const [id, tile] of tiles) {
-        const agent = byAgent.get(id);
-        if (agent) updateQuotaIndicator(tile, agent);
-      }
+      updateMenus();
     }).finally(() => { quotaRequest = null; });
     return quotaRequest;
   }
@@ -272,7 +377,7 @@ if (typeof window !== "undefined") (() => {
     for (const a of accounts) {
       const row = table.insertRow();
       const nameCell = row.insertCell();
-      nameCell.append(el("b", "", a.label + (a.principal ? t("accounts.principal") : "")));
+      nameCell.append(el("b", "", accountDisplayName(a)));
       row.insertCell().append(el("span", "", a.engine === "codex" ? t("accounts.codex") : t("accounts.claude")));
       row.insertCell().append(el("span", a.connected ? "ok" : "warn", a.connected ? t("accounts.connected") : t("accounts.disconnected")));
       const quota = row.insertCell();
@@ -306,7 +411,7 @@ if (typeof window !== "undefined") (() => {
   async function connect(account) {
     const box = $("login-box"), host = $("login-term");
     host.textContent = "";
-    $("login-title").textContent = t("accounts.loginName", { name: account.label });
+    $("login-title").textContent = t("accounts.loginName", { name: accountDisplayName(account) });
     const { termId } = await api.login(account.id, { cols: 90, rows: 20 });
     loginIds.add(termId);
     const term = new Terminal({ screenReaderMode: readerEnabled(), fontFamily: "Cascadia Mono, Consolas, Menlo, monospace", fontSize: 13, theme: { background: "#100e0b", foreground: "#f1e9df" } });

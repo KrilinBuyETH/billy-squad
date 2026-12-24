@@ -191,7 +191,7 @@ function createBus({ onConnected = () => {}, onMessage = () => {}, onDone = () =
   }
   const forgetTasks = (team, name) => tasks.forget(team, name);
 
-  return { start, register, notify, tasksTick, forgetTasks, url: () => url, stop: () => server && server.close() };
+  return { start, register, notify, delegated: (team, name) => tasks.given(team, name), tasksTick, forgetTasks, url: () => url, stop: () => server && server.close() };
 }
 
 module.exports = { createBus };

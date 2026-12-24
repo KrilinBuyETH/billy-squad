@@ -1,0 +1,30 @@
+/* Ligne sous les commandes. Le terminal conserve son espace et se redimensionne. */
+.relay {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  max-height: 36%;
+  overflow: auto;
+  padding: 6px 8px;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.relay[data-state="done"] { border-color: var(--ok); }
+.relay[data-state="failed"] { border-color: var(--danger); }
+.relay-message { flex: 1 1 230px; min-width: 0; }
+.relay select, .relay button.btn.small { max-width: 100%; min-height: 26px; white-space: normal; font-size: inherit; }
+.relay select { background: var(--bg); color: var(--text); border: 1px solid var(--muted); border-radius: 6px; padding: 3px; }
+.relay :focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+
+/* Sur deux rangées de tuiles, réserver la place de la saisie même à fort zoom. */
+.tile:has(> .relay) > .term { min-height: 44px; }
+.tile:has(> .relay) > .tile-head { row-gap: 3px; padding-block: 3px; }
+@container (max-width: 480px) {
+  .relay { gap: 4px; padding: 4px 6px; line-height: 1.3; }
+}

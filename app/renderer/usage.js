@@ -18,7 +18,7 @@
   function summary(u) {
     let text = u.context ? t("usage.context", { value: short(u.context) + (u.contextMax ? " / " + short(u.contextMax) : "") }) + " · " : "";
     text += t("usage.totalSummary", { value: short(u.total) });
-    if (u.quota) text += t("usage.quotaSummary", { percent: Math.round(u.quota.percent) });
+    if (u.quota) text += t("usage.quotaSummary", { remaining: quotaRemainingText(quotaLeft(u.quota, Date.now()), locale(), t) });
     return (u.alert ? t("usage.alert") : "") + text;
   }
 
@@ -36,8 +36,9 @@
       [t("usage.conversationSize"), full(u.context) + (u.contextMax ? " / " + full(u.contextMax) : "")],
     ];
     if (u.quota) {
-      const reset = u.quota.resetsAt ? t("usage.reset", { date: new Date(u.quota.resetsAt).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }) : "";
-      rows.push([t("usage.quota"), Math.round(u.quota.percent) + " %" + reset]);
+      const left = quotaLeft(u.quota, Date.now());
+      const reset = left !== null && u.quota.resetsAt ? t("usage.reset", { date: new Date(u.quota.resetsAt).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }) : "";
+      rows.push([t("usage.quota"), quotaRemainingText(left, locale(), t) + reset]);
     }
     const table = $("usage-table");
     table.textContent = "";
